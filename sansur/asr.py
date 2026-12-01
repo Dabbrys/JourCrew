@@ -39,7 +39,7 @@ class Spotter(threading.Thread):
                 self.log("UYARI: Şu kayıtlar modelin sözlüğünde yok, tanınamayabilir: "
                          + ", ".join(missing))
             if not gwords:
-                raise SystemExit("Yasaklı listede modelin tanıdığı hiçbir kelime yok.")
+                raise ValueError("Yasaklı listede modelin tanıdığı hiçbir kelime yok.")
             grammar = json.dumps(gwords + ["[unk]"], ensure_ascii=False)
         rec = (vosk.KaldiRecognizer(self.model, ASR_RATE, grammar) if grammar
                else vosk.KaldiRecognizer(self.model, ASR_RATE))

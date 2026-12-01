@@ -1,0 +1,59 @@
+name: Windows exe
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Paketleri kur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Testler
+        run: python -m pytest -q
+
+      - name: Içe aktarma kontrolü
+        run: python -c "import vosk, soundcard, sansur.gui, sansur.app; print('ok')"
+
+      - name: Exe derle
+        run: >
+          pyinstaller --noconfirm --onefile --windowed
+          --name YayinSansuru
+          --collect-all vosk
+          --collect-all soundcard
+          YayinSansuru.py
+
+      - name: Exe başlıyor mu?
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\YayinSansuru.exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { Write-Error "Exe acilir acilmaz kapandi (kod $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Exe 15 sn boyunca acik kaldi."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YayinSansuru
+          path: dist/YayinSansuru.exe
+
+      - name: Sürüm yayınla
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/YayinSansuru.exe

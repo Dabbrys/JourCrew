@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sys
 import threading
-import time
+from typing import Callable
 
 import numpy as np
 
@@ -18,6 +18,8 @@ from .asr import ASR_RATE, Spotter
 from .buffers import Censor, DelayFifo
 from .config import Config
 from .words import WordList
+
+Log = Callable[[str], None]
 
 
 def _com_init() -> None:
@@ -27,13 +29,17 @@ def _com_init() -> None:
         ctypes.windll.ole32.CoInitializeEx(None, 0)  # COINIT_MULTITHREADED
 
 
+class DeviceError(RuntimeError):
+    pass
+
+
 def _find_speaker(sc, name: str | None):
     if not name:
         return sc.default_speaker()
     for s in sc.all_speakers():
         if name.lower() in s.name.lower():
             return s
-    raise SystemExit(f"Çıkış cihazı bulunamadı: {name!r}. 'python main.py --cihazlar' ile listeleyin.")
+    raise DeviceError(f"Çıkış cihazı bulunamadı: {name!r}")
 
 
 def _find_mic(sc, name: str | None):
@@ -42,7 +48,7 @@ def _find_mic(sc, name: str | None):
     for m in sc.all_microphones():
         if name.lower() in m.name.lower():
             return m
-    raise SystemExit(f"Mikrofon bulunamadı: {name!r}. 'python main.py --cihazlar' ile listeleyin.")
+    raise DeviceError(f"Mikrofon bulunamadı: {name!r}")
 
 
 def _find_loopback(sc, name: str | None):
@@ -51,24 +57,32 @@ def _find_loopback(sc, name: str | None):
     return sc.get_microphone(id=str(spk.name), include_loopback=True)
 
 
+def device_names() -> tuple[list[str], list[str]]:
+    """(mikrofonlar, çıkış cihazları)"""
+    import soundcard as sc
+    return [m.name for m in sc.all_microphones()], [s.name for s in sc.all_speakers()]
+
+
 def list_devices() -> None:
     import soundcard as sc
+    mics, spks = device_names()
     print("== Mikrofonlar (mic_device) ==")
-    for m in sc.all_microphones():
-        print("  ", m.name)
+    for m in mics:
+        print("  ", m)
     print("== Çıkış cihazları (output_device / game_device) ==")
-    for s in sc.all_speakers():
-        print("  ", s.name)
+    for s in spks:
+        print("  ", s)
     print(f"\nVarsayılan mikrofon: {sc.default_microphone().name}")
     print(f"Varsayılan hoparlör: {sc.default_speaker().name}")
 
 
 class App:
-    def __init__(self, cfg: Config):
+    def __init__(self, cfg: Config, log: Log = print):
         self.cfg = cfg
+        self.log = log
         self.rate = cfg.sample_rate
         if self.rate % ASR_RATE:
-            raise SystemExit("sample_rate 16000'in katı olmalı (ör. 48000).")
+            raise ValueError("sample_rate 16000'in katı olmalı (ör. 48000).")
         self.decim = self.rate // ASR_RATE
         self.block = int(self.rate * cfg.block_ms / 1000)
         target = int(self.rate * cfg.delay_ms / 1000)
@@ -78,29 +92,34 @@ class App:
         self.censor = Censor(self.rate, cfg.pad_ms, cfg.beep_hz, cfg.beep_volume)
         self.words = WordList.from_file(cfg.words_file)
         if not len(self.words):
-            raise SystemExit(f"{cfg.words_file} boş. Yasaklı kelimeleri her satıra bir tane yazın.")
+            raise ValueError("Yasaklı kelime listesi boş.")
         self.running = threading.Event()
         self.beeps = 0
+        self.mic_level = 0.0
+        self.on_stopped: Callable[[], None] | None = None
+        self._threads: list[threading.Thread] = []
+        self.spotter: Spotter | None = None
 
     # --- Kelime algılandığında -------------------------------------------
     def _on_hit(self, word: str, start_s: float, end_s: float) -> None:
         a, b = self.censor.add_seconds(start_s, end_s)
         self.beeps += 1
-        late = b <= self.mic_fifo.head_index
-        msg = f"[BİP] {word!r}  ({start_s:.2f}-{end_s:.2f} sn)"
-        if late:
-            msg += "  !! GEÇ KALINDI: kelime yayına çıktı, delay_ms değerini artırın"
-        print(msg, flush=True)
+        msg = f"[BİP] {word}  ({start_s:.2f}-{end_s:.2f} sn)"
+        if b <= self.mic_fifo.head_index:
+            msg += "  !! GEÇ KALINDI: kelime yayına çıktı, gecikmeyi artırın"
+        self.log(msg)
 
     # --- İş parçacıkları --------------------------------------------------
     def _mic_loop(self, sc) -> None:
         _com_init()
         mic = _find_mic(sc, self.cfg.mic_device)
-        print(f"Mikrofon : {mic.name}")
+        self.log(f"Mikrofon : {mic.name}")
         with mic.recorder(samplerate=self.rate, channels=1, blocksize=self.block) as rec:
             while self.running.is_set():
                 data = rec.record(numframes=self.block)  # (n, 1) float32
                 mono = data[:, 0] if data.ndim == 2 else data
+                if len(mono):
+                    self.mic_level = float(np.abs(mono).max())
                 self.mic_fifo.push(mono)
                 # 48 kHz -> 16 kHz (ortalama alarak) -> Vosk
                 n = len(mono) - len(mono) % self.decim
@@ -111,7 +130,7 @@ class App:
     def _game_loop(self, sc) -> None:
         _com_init()
         lb = _find_loopback(sc, self.cfg.game_device)
-        print(f"Oyun sesi: {lb.name} (loopback)")
+        self.log(f"Oyun sesi: {lb.name} (loopback)")
         with lb.recorder(samplerate=self.rate, channels=2, blocksize=self.block) as rec:
             while self.running.is_set():
                 data = rec.record(numframes=self.block)
@@ -122,12 +141,12 @@ class App:
     def _out_loop(self, sc) -> None:
         _com_init()
         spk = _find_speaker(sc, self.cfg.output_device)
-        print(f"Çıkış    : {spk.name}")
+        self.log(f"Çıkış    : {spk.name}")
         if "cable" not in spk.name.lower():
-            print("UYARI: Çıkış cihazı VB-Cable değil gibi görünüyor. "
-                  "config.json'da output_device = \"CABLE Input\" olmalı.")
+            self.log("UYARI: Çıkış cihazı VB-Cable değil gibi görünüyor. "
+                     "Çıkış olarak 'CABLE Input' seçilmeli.")
         mic_gain = self.cfg.mic_volume
-        game_gain = self.cfg.game_volume if self.cfg.game_audio else 0.0
+        game_gain = self.cfg.game_volume
         with spk.player(samplerate=self.rate, channels=2, blocksize=self.block) as player:
             while self.running.is_set():
                 mic, start, real = self.mic_fifo.pop(self.block)
@@ -138,38 +157,51 @@ class App:
                     out += game * game_gain
                 player.play(np.clip(out, -1.0, 1.0))
 
-    def _thread(self, target, sc) -> threading.Thread:
+    def _thread(self, target, sc) -> None:
         def wrapped():
             try:
                 target(sc)
-            except BaseException as e:  # hatayı ana döngüye bildir
-                print(f"HATA ({target.__name__}): {e}", flush=True)
-                self.running.clear()
+            except Exception as e:
+                self.log(f"HATA: {e}")
+                self.stop()
         t = threading.Thread(target=wrapped, daemon=True, name=target.__name__)
         t.start()
-        return t
+        self._threads.append(t)
 
-    def run(self) -> None:
+    def start(self) -> None:
+        """Arka planda başlatır (bloklamaz)."""
         import soundcard as sc
 
-        print(f"Yasaklı kayıt sayısı: {len(self.words)}")
-        print("Konuşma tanıma modeli yükleniyor...")
+        self.log(f"Yasaklı kayıt sayısı: {len(self.words)}")
+        self.log("Konuşma tanıma modeli yükleniyor...")
         self.spotter = Spotter(self.cfg.model_path, self.words, self._on_hit,
-                               grammar_mode=self.cfg.grammar_mode)
+                               grammar_mode=self.cfg.grammar_mode, log=self.log)
         self.spotter.start()
         self.running.set()
-        threads = [self._thread(self._mic_loop, sc), self._thread(self._out_loop, sc)]
+        self._thread(self._mic_loop, sc)
+        self._thread(self._out_loop, sc)
         if self.cfg.game_audio:
-            threads.append(self._thread(self._game_loop, sc))
-        print(f"\nÇalışıyor. Gecikme: {self.cfg.delay_ms} ms. Durdurmak için Ctrl+C.\n")
+            self._thread(self._game_loop, sc)
+        self.log(f"Çalışıyor. Gecikme: {self.cfg.delay_ms} ms.")
+
+    def stop(self) -> None:
+        if not self.running.is_set():
+            return
+        self.running.clear()
+        if self.spotter:
+            self.spotter.stop()
+        self.log(f"Durduruldu. Toplam bip: {self.beeps}")
+        if self.on_stopped:
+            self.on_stopped()
+
+    def run(self) -> None:
+        """Komut satırı: Ctrl+C'ye kadar çalış."""
+        import time
+        self.start()
         try:
             while self.running.is_set():
                 time.sleep(0.5)
         except KeyboardInterrupt:
-            print("\nDurduruluyor...")
+            pass
         finally:
-            self.running.clear()
-            self.spotter.stop()
-            for t in threads:
-                t.join(timeout=2)
-            print(f"Toplam bip: {self.beeps}")
+            self.stop()
