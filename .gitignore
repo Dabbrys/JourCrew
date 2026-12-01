@@ -23,3 +23,7 @@ build/
 
 # Loglar
 *.log
+
+# Sansür programı
+models/
+config.json
