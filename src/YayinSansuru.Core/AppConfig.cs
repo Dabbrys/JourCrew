@@ -37,6 +37,15 @@ public sealed class AppConfig
     /// <summary>Yalnızca listedeki kelimeleri ara (daha isabetli).</summary>
     [JsonPropertyName("grammar_mode")] public bool GrammarMode { get; set; } = true;
 
+    /// <summary>"whisper" (önerilen; sözlüğü sınırsız) veya "vosk" (hafif; küfürlerin çoğunu bilmez).</summary>
+    [JsonPropertyName("asr_engine")] public string AsrEngine { get; set; } = "whisper";
+    /// <summary>"base" (hızlı), "small" (dengeli), "large-v3-turbo" (en isabetli).</summary>
+    [JsonPropertyName("whisper_model")] public string WhisperModel { get; set; } = "small";
+    /// <summary>Whisper ekran kartında çalışsın (Vulkan: NVIDIA, AMD, Intel); kapalıysa işlemci.</summary>
+    [JsonPropertyName("whisper_gpu")] public bool WhisperGpu { get; set; } = true;
+
+    public static readonly string[] WhisperModels = { "base", "small", "large-v3-turbo" };
+
     // --- Teknik ------------------------------------------------------------
     [JsonPropertyName("sample_rate")] public int SampleRate { get; set; } = 48000;
     [JsonPropertyName("block_ms")] public int BlockMs { get; set; } = 20;
@@ -94,6 +103,8 @@ public sealed class AppConfig
         // Konuşma tanıma 16 kHz ister; örnekleme hızı onun katı olmalı.
         if (SampleRate is not (16000 or 32000 or 48000)) SampleRate = 48000;
         BlockMs = Math.Clamp(BlockMs, 5, 100);
+        if (AsrEngine is not ("whisper" or "vosk")) AsrEngine = "whisper";
+        if (!WhisperModels.Contains(WhisperModel)) WhisperModel = "small";
         DriftToleranceMs = Math.Clamp(DriftToleranceMs, 20, 1000);
     }
 
