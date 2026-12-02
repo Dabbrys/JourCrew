@@ -21,7 +21,10 @@ public sealed class DelayedVideo : IDisposable
 {
     public const string WindowTitle = "Yayın Görüntüsü";
 
-    /// <summary>Görüntü ölçekleme shader'ı (CI'da --shader-selftest ile derlenip denetlenir).</summary>
+    /// <summary>
+    /// Görüntü ölçekleme shader'ı (CI'da --shader-selftest ile derlenip denetlenir). YALNIZ ASCII:
+    /// derleyiciye uzunluk karakter sayısıyla gidiyor; Türkçe harf (2 bayt) kaynağın sonunu keser.
+    /// </summary>
     internal const string ShaderSource = @"
 Texture2D tex : register(t0);
 SamplerState smp : register(s0);
@@ -31,7 +34,7 @@ VSOut VS(uint id : SV_VertexID) {
     VSOut o;
     float2 uv = float2((id << 1) & 2, id & 2);
     o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
-    // Dikey (döndürülmüş) monitör: masaüstü çoğaltma görüntüyü panelin doğal yönünde verir.
+    // Rotated (portrait) monitor: desktop duplication gives the panel's native orientation.
     if (rot == 1) uv = float2(1 - uv.y, uv.x);        // 90
     else if (rot == 2) uv = float2(1 - uv.x, 1 - uv.y); // 180
     else if (rot == 3) uv = float2(uv.y, 1 - uv.x);   // 270
