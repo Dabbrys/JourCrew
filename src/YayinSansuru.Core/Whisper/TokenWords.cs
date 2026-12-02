@@ -15,6 +15,28 @@ public static class TokenWords
                                            && c != '\'' && c != '’';
 
     /// <summary>
+    /// DTW hizalaması her token için tek bir zaman verir. Token'ın bitişi bir sonraki token'ın
+    /// zamanıdır; sonuncunun bitişi 0,2 sn sonrası (pencereyi aşmadan). Özel token'lar atılır.
+    /// </summary>
+    /// <remarks>
+    /// Whisper'ın kendi token zamanları kısa pencerede ve <c>audio_ctx</c> ile bozuluyor
+    /// (token'lar pencere sonuna yığılıyor); DTW zamanları doğru sırada kalıyor.
+    /// </remarks>
+    public static List<TimedToken> FromPoints(IEnumerable<(string Text, double Time)> points, double windowSec)
+    {
+        var p = points.Where(x => !(x.Text ?? "").StartsWith("[_", StringComparison.Ordinal) &&
+                                  !(x.Text ?? "").StartsWith("<|", StringComparison.Ordinal)).ToList();
+        var tokens = new List<TimedToken>(p.Count);
+        for (int i = 0; i < p.Count; i++)
+        {
+            double start = p[i].Time;
+            double end = i + 1 < p.Count ? Math.Max(start, p[i + 1].Time) : Math.Min(start + 0.2, windowSec);
+            tokens.Add(new TimedToken(p[i].Text ?? "", start, Math.Max(start, end)));
+        }
+        return tokens;
+    }
+
+    /// <summary>
     /// Boşlukla başlayan token yeni kelime başlatır; noktalama kelimeyi bitirir; özel token'lar
     /// (<c>[_...]</c>, <c>&lt;|...|&gt;</c>) atlanır. Pencerenin başına veya sonuna
     /// <paramref name="edge"/> saniyeden yakın kelimeler kesik olabileceği için atılır

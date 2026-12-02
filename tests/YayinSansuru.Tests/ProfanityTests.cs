@@ -10,7 +10,7 @@ public class ProfanityTests
     [InlineData("orospu")] [InlineData("orospuçocuğu")] [InlineData("piç")] [InlineData("amına")]
     [InlineData("amınakoyayım")] [InlineData("amk")] [InlineData("siktir")] [InlineData("sikerim")]
     [InlineData("yarrak")] [InlineData("ibne")] [InlineData("pezevenk")] [InlineData("göt")]
-    [InlineData("götveren")] [InlineData("şerefsiz")] [InlineData("kaltak")] [InlineData("Siktiğimin")]
+    [InlineData("götveren")] [InlineData("Sikti")] [InlineData("şerefsiz")] [InlineData("kaltak")] [InlineData("Siktiğimin")]
     public void DefaultProfanity_MatchesCommonWords(string word) => Assert.True(Default().Matches(word), word);
 
     [Theory]

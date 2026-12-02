@@ -7,11 +7,12 @@ namespace YayinSansuru.Audio;
 
 /// <summary>
 /// Vosk ile gerçek zamanlı kelime yakalama (tamamen bilgisayarda, internetsiz).
-/// Vosk işlemcide (CPU) çalışır; ekran kartından bağımsızdır.
+/// Vosk işlemcide (CPU) çalışır; ekran kartından bağımsızdır. Hafiftir ama Türkçe modelin
+/// sözlüğünde yaygın küfürlerin çoğu yoktur.
 /// </summary>
-public sealed class Spotter : IDisposable
+public sealed class VoskSpotter : ISpotter
 {
-    public const int Rate = 16000;
+    private const int Rate = ISpotter.Rate;
 
     private readonly WordList _words;
     private readonly Action<string, double, double> _onHit;
@@ -30,7 +31,9 @@ public sealed class Spotter : IDisposable
     /// <summary>Tanınmayı bekleyen sesin süresi (sn). Gecikmeye yaklaşırsa kelimeler geç yakalanır.</summary>
     public double BacklogSeconds => Interlocked.Read(ref _pendingBytes) / (Rate * 2.0);
 
-    public Spotter(string modelPath, WordList words, bool grammarMode,
+    public string Description => "Vosk (işlemci)";
+
+    public VoskSpotter(string modelPath, WordList words, bool grammarMode,
                    Action<string, double, double> onHit, Action<string> log)
     {
         _words = words;
@@ -57,8 +60,11 @@ public sealed class Spotter : IDisposable
         _thread.Start();
     }
 
-    public void Feed(byte[] pcm16)
+    public void Feed(float[] mono16k)
     {
+        var pcm16 = new byte[mono16k.Length * 2];
+        for (int i = 0; i < mono16k.Length; i++)
+            BitConverter.TryWriteBytes(pcm16.AsSpan(2 * i), (short)(Math.Clamp(mono16k[i], -1f, 1f) * 32767));
         if (_queue.IsAddingCompleted) return;
         Interlocked.Add(ref _pendingBytes, pcm16.Length);
         _queue.Add(pcm16);

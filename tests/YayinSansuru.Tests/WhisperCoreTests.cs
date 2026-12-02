@@ -87,6 +87,28 @@ public class WhisperCoreTests
     }
 
     [Fact]
+    public void TokenWords_FromPointsEndsAtNextToken()
+    {
+        // DTW her token için tek zaman verir; bitiş = sonraki token'ın zamanı
+        var tokens = TokenWords.FromPoints(new[] { ("[_BEG_]", 0.0), (" sik", 2.52), ("tir", 2.70), (".", 2.92) }, windowSec: 3);
+        Assert.Equal(new[] { (" sik", 2.52, 2.70), ("tir", 2.70, 2.92), (".", 2.92, 3.0) },
+                     tokens.Select(t => (t.Text, t.Start, t.End)));
+        var words = TokenWords.Join(TokenWords.FromPoints(new[] { (" yar", 1.32), ("ak", 1.66), (" gibi", 1.90), (".", 2.72) }, 3), 3);
+        Assert.Equal(new[] { ("yarak", 1.32, 1.90), ("gibi", 1.90, 2.72) }, words.Select(w => (w.Text, w.Start, w.End)));
+    }
+
+    [Fact]
+    public void LatencyBudget_RecommendsDelayFromMeasuredSpeed()
+    {
+        // İşlemci, base: adım 500 ms, işlem 500 ms. Denemede kelime başından tespite 2,26 sn geçti.
+        Assert.Equal(2600, LatencyBudget.RecommendedDelayMs(stepMs: 500, procMs: 500));
+        // İşlem adımdan uzunsa pencere aralığını işlem süresi belirler.
+        Assert.Equal(4400, LatencyBudget.RecommendedDelayMs(stepMs: 500, procMs: 1067)); // 4301 -> 4400
+        // Ekran kartı tahmini: adım 400, işlem 150 -> 100'e yuvarlanır.
+        Assert.Equal(2100, LatencyBudget.RecommendedDelayMs(stepMs: 400, procMs: 150));
+    }
+
+    [Fact]
     public void HitDeduper_MergesOverlappingSameWord()
     {
         var d = new HitDeduper();

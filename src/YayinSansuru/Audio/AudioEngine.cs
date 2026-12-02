@@ -24,7 +24,7 @@ public sealed class AudioEngine : IDisposable
     private readonly Decimator _decimator;
     private readonly WordList _words;
 
-    private Spotter? _spotter;
+    private ISpotter? _spotter;
     private WasapiCapture? _mic;
     private WasapiLoopbackCapture? _game;
     private WasapiOut? _out;
@@ -50,13 +50,13 @@ public sealed class AudioEngine : IDisposable
         _cfg = cfg;
         _log = log;
         _rate = cfg.SampleRate;
-        if (_rate % Spotter.Rate != 0) throw new ArgumentException("sample_rate 16000'in katı olmalı (ör. 48000).");
+        if (_rate % ISpotter.Rate != 0) throw new ArgumentException("sample_rate 16000'in katı olmalı (ör. 48000).");
         int target = _rate * cfg.DelayMs / 1000;
         int tol = _rate * cfg.DriftToleranceMs / 1000;
         _micFifo = new DelayFifo(1, target, tol);
         _gameFifo = new DelayFifo(2, target, tol);
         _censor = CensorFactory.Create(cfg, log);
-        _decimator = new Decimator(_rate / Spotter.Rate);
+        _decimator = new Decimator(_rate / ISpotter.Rate);
         _words = WordList.FromFile(cfg.WordsFile);
         if (_words.Count == 0) throw new InvalidOperationException("Yasaklı kelime listesi boş.");
     }
@@ -87,10 +87,12 @@ public sealed class AudioEngine : IDisposable
 
     private void OnHit(string word, double startS, double endS)
     {
-        var (_, b) = _censor.AddSeconds(startS, endS);
+        var (a, b) = _censor.AddSeconds(startS, endS);
         Beeps++;
         var msg = $"[BİP] {word}  ({startS:0.00}-{endS:0.00} sn)";
-        if (b <= _micFifo.HeadIndex) msg += "  !! GEÇ KALINDI: kelime yayına çıktı, gecikmeyi artırın";
+        long aired = _micFifo.HeadIndex;
+        if (b <= aired) msg += "  !! GEÇ KALINDI: kelime yayına çıktı, gecikmeyi artırın";
+        else if (a < aired) msg += "  !! KISMEN GEÇ: kelimenin başı yayına çıktı, gecikmeyi artırın";
         _log(msg);
     }
 
@@ -98,7 +100,11 @@ public sealed class AudioEngine : IDisposable
     {
         _log($"Yasaklı kayıt sayısı: {_words.Count}");
         _log("Konuşma tanıma modeli yükleniyor...");
-        _spotter = new Spotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log);
+        _spotter = _cfg.AsrEngine == "vosk"
+            ? new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log)
+            : new WhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _words,
+                                 _cfg.WhisperGpu, OnHit, _log, delayMs: _cfg.DelayMs);
+        _log($"Konuşma tanıma: {_spotter.Description}");
         _spotter.Failed += msg =>
         {
             // Sansür çalışmıyorsa sansürsüz ses gitmesin: mikrofonu sustur.
@@ -171,12 +177,8 @@ public sealed class AudioEngine : IDisposable
         foreach (var v in mono) peak = Math.Max(peak, Math.Abs(v));
         MicLevel = peak;
         _micFifo.Push(mono);
-        // 48 kHz -> 16 kHz (alçak geçiren süzgeçle) -> Vosk
-        var small = _decimator.Process(mono);
-        var pcm = new byte[small.Length * 2];
-        for (int i = 0; i < small.Length; i++)
-            BitConverter.TryWriteBytes(pcm.AsSpan(2 * i), (short)(Math.Clamp(small[i], -1f, 1f) * 32767));
-        _spotter?.Feed(pcm);
+        // 48 kHz -> 16 kHz (alçak geçiren süzgeçle) -> konuşma tanıma
+        _spotter?.Feed(_decimator.Process(mono));
         double backlog = _spotter?.BacklogSeconds ?? 0;
         if (backlog > _cfg.DelayMs / 1000.0 * 0.7 && Environment.TickCount64 - _lastBacklogWarn > 10_000)
         {
