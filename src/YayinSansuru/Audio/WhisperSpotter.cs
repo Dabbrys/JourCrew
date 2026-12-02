@@ -29,7 +29,7 @@ public sealed class WhisperSpotter : ISpotter
     private readonly Action<string, double, double> _onHit;
     private readonly Action<string> _log;
     private readonly WhisperFactory _factory;
-    private readonly WhisperProcessor _processor;
+    private WhisperProcessor _processor;
     private readonly SlidingWindow _window = new(Rate, WindowSec);
     private readonly HitDeduper _dedup = new();
     private readonly Thread? _thread;
@@ -106,33 +106,26 @@ public sealed class WhisperSpotter : ISpotter
         });
         _factory = WhisperFactory.FromPath(modelPath, options);
         int threads = Math.Clamp(Environment.ProcessorCount - 2, 2, 8); // oyuna en az 2 çekirdek bırak
+        string nativeText;
         try
         {
-        _processor = _factory.CreateBuilder()
-            .WithLanguage("tr")
-            .WithTokenTimestamps()
-            .WithNoContext()
-            .WithSingleSegment()
-            .WithAudioContextSize(256) // 3 sn pencere için yeterli; işlemi ~4 kat hızlandırır
-            // Emin olamayınca sıcaklığı artırıp aynı pencereyi defalarca çözmesin: denemede tek
-            // pencere 5 sn sürdü ve o arada söylenen küfür kaçtı. Gerçek zamanlıda tek geçiş.
-            .WithTemperature(0f)
-            .WithTemperatureInc(0f)
-            // Tek geçişte bazen aynı kelimeyi onlarca kez tekrarlıyor (denemede "Havar" x50, 2 sn kayıp).
-            // 3 sn konuşma için 48 token fazlasıyla yeter.
-            .WithMaxTokensPerSegment(48)
-            .WithThreads(threads)
-            .Build();
+            _processor = BuildProcessor(beam: false, threads);
+            lock (native) nativeText = native.ToString();
+            OnGpu = RuntimeOptions.LoadedLibrary == RuntimeLibrary.Vulkan &&
+                    nativeText.Contains("using Vulkan", StringComparison.OrdinalIgnoreCase);
+            if (OnGpu)
+            {
+                // Ekran kartında beam search: her pencere için 5 olası çözümü dener, en iyisini seçer.
+                // İşlemcide çok yavaş olduğu için yalnızca ekran kartında.
+                _processor.Dispose();
+                _processor = BuildProcessor(beam: true, threads);
+            }
         }
         catch
         {
             _factory.Dispose();
             throw;
         }
-        string nativeText;
-        lock (native) nativeText = native.ToString();
-        OnGpu = RuntimeOptions.LoadedLibrary == RuntimeLibrary.Vulkan &&
-                nativeText.Contains("using Vulkan", StringComparison.OrdinalIgnoreCase);
 
         _stepSamples = (long)(Rate * (OnGpu ? 0.4 : 0.5)); // işlemcide aralığı asıl işlem süresi belirler
         Description = $"Whisper {Path.GetFileNameWithoutExtension(modelPath).Replace("ggml-", "")} " +
@@ -150,6 +143,26 @@ public sealed class WhisperSpotter : ISpotter
             _thread = new Thread(Run) { IsBackground = true, Name = "whisper" };
             _thread.Start();
         }
+    }
+
+    private WhisperProcessor BuildProcessor(bool beam, int threads)
+    {
+        var b = _factory.CreateBuilder()
+            .WithLanguage("tr")
+            .WithTokenTimestamps()
+            .WithNoContext()
+            .WithSingleSegment()
+            .WithAudioContextSize(256) // 3 sn pencere için yeterli; işlemi ~4 kat hızlandırır
+            // Emin olamayınca sıcaklığı artırıp aynı pencereyi defalarca çözmesin: denemede tek
+            // pencere 5 sn sürdü ve o arada söylenen küfür kaçtı. Gerçek zamanlıda tek geçiş.
+            .WithTemperature(0f)
+            .WithTemperatureInc(0f)
+            // Tek geçişte bazen aynı kelimeyi onlarca kez tekrarlıyor (denemede "Havar" x50, 2 sn kayıp).
+            // 3 sn konuşma için 48 token fazlasıyla yeter.
+            .WithMaxTokensPerSegment(48)
+            .WithThreads(threads);
+        if (beam) b = b.WithBeamSearchSamplingStrategy(o => o.WithBeamSize(5));
+        return b.Build();
     }
 
     /// <summary>Ekran kartı kullanılamadığında nedenini gösteren günlük satırları (en fazla 20).</summary>
@@ -182,6 +195,8 @@ public sealed class WhisperSpotter : ISpotter
     {
         double windowSec = window.Length / (double)Rate;
         var points = new List<(string, double)>();
+        // Kısık mikrofonda isabet düşer: Whisper'a giden kopya yükseltilir (yayına giden ses aynı).
+        window = AudioLevel.NormalizeForRecognition(window);
         foreach (var seg in _processor.ProcessAsync(window).ToBlockingEnumerable())
             foreach (var t in seg.Tokens)
                 points.Add((t.Text ?? "", t.DtwTimestamp / 100.0));
@@ -214,9 +229,13 @@ public sealed class WhisperSpotter : ISpotter
                              string.Join(" ", words.Select(w => _words.Matches(w.Text) ? $"[{w.Text}]" : w.Text)));
                     _lastTranscript = text;
                 }
-                foreach (var w in words)
+                var texts = words.Select(w => w.Text).ToList();
+                for (int i = 0; i < words.Count; i++)
                 {
-                    if (!_words.Matches(w.Text)) continue;
+                    int n = _words.MatchLength(texts, i); // 2: "kal tak" gibi bölünmüş kelime
+                    if (n == 0) continue;
+                    var w = n == 1 ? words[i] : new TimedWord(texts[i] + texts[i + 1], words[i].Start, words[i + 1].End);
+                    i += n - 1;
                     double s = offset + w.Start, e = offset + w.End;
                     var r = _dedup.Check(s, e);
                     // Ham zamanlar gider; pay (ExtraPadSec) ve geç kalma denetimi AudioEngine'de.

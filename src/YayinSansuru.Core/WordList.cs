@@ -50,6 +50,18 @@ public sealed partial class WordList
     }
 
     /// <summary>
+    /// <paramref name="i"/>'inci kelimeden başlayan eşleşmenin kelime sayısı: 1 (kelime listede),
+    /// 2 (kelime tek başına değil ama sonrakiyle birleşince listede; Whisper bazen "kal tak" diye
+    /// böler) veya 0. Tek kelime eşleşmesi önceliklidir.
+    /// </summary>
+    public int MatchLength(IReadOnlyList<string> words, int i)
+    {
+        if (Matches(words[i])) return 1;
+        if (i + 1 < words.Count && Matches(words[i] + words[i + 1])) return 2;
+        return 0;
+    }
+
+    /// <summary>
     /// Vosk'un yalnızca bu kelimeleri araması için gramer listesi üretir.
     /// <paramref name="vocab"/> modelin sözlüğüdür (bilinmiyorsa null).
     /// </summary>

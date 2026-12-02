@@ -27,6 +27,8 @@ public static class DefaultProfanity
         "orospu*", "oç", "piç*", "yarrak*", "yarak*", "dalyarak*", "dallama*",
         "ibne*", "pezevenk*", "kahpe*", "kaltak*", "puşt*", "şerefsiz*", "gavat*",
         "yavşak*", "sürtük*", "fahişe*", "kevaşe*", "taşak*", "taşşak*",
+        // Whisper'ın sık yazım farkları (ş/ç/ğ'siz veya sesçe): yalnızca masum kelimeyle çakışmayanlar
+        "orosbu*", "pezeveng*", "fahise*", "serefsiz*", "pic",
     };
 
     private static string Key(string entry)
