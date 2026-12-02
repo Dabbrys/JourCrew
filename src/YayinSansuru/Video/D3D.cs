@@ -30,10 +30,12 @@ internal static class D3D
     [DllImport("d3d11.dll", ExactSpelling = true)]
     private static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgiDevice, out IntPtr graphicsDevice);
 
-    public static (ID3D11Device Device, ID3D11DeviceContext Context) CreateDevice()
+    /// <param name="adapter">Belirli ekran kartı (masaüstü çoğaltma, monitörün bağlı olduğu kartı ister); null = varsayılan.</param>
+    public static (ID3D11Device Device, ID3D11DeviceContext Context) CreateDevice(IDXGIAdapter? adapter = null)
     {
         var levels = new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
-        var hr = D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, levels,
+        var hr = D3D11.D3D11CreateDevice(adapter, adapter is null ? DriverType.Hardware : DriverType.Unknown,
+                                         DeviceCreationFlags.BgraSupport, levels,
                                          out ID3D11Device? device, out ID3D11DeviceContext? context);
         if (hr.Failure || device is null || context is null)
             throw new InvalidOperationException($"Direct3D 11 başlatılamadı (0x{hr.Code:X8}). Ekran kartı sürücüsünü güncelleyin.");

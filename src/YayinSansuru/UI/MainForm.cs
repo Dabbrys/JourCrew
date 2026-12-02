@@ -513,6 +513,12 @@ public sealed class MainForm : Form
             for (int i = 0; i < mons.Count; i++)
             {
                 var name = mons[i].Name;
+                _source.Items.Add($"Oyun yakalama (tam ekran oyunlar dahil) — Ekran {i + 1} ({name.TrimStart('\\', '.')})");
+                _sourceValues.Add($"game:{name}");
+            }
+            for (int i = 0; i < mons.Count; i++)
+            {
+                var name = mons[i].Name;
                 _source.Items.Add($"Ekranın tamamı {i + 1} ({name.TrimStart('\\', '.')})");
                 _sourceValues.Add($"monitor:{name}");
             }
@@ -546,9 +552,12 @@ public sealed class MainForm : Form
 
     private void UpdateMonitorWarning()
     {
-        bool mon = _source.SelectedIndex >= 0 && _sourceValues[_source.SelectedIndex].StartsWith("monitor:", StringComparison.Ordinal);
+        var v = _source.SelectedIndex >= 0 ? _sourceValues[_source.SelectedIndex] : "";
+        bool mon = v.StartsWith("monitor:", StringComparison.Ordinal) || v.StartsWith("game:", StringComparison.Ordinal);
         _monWarn.Text = mon
-            ? $"Ekranın tamamı seçildi: \"{DelayedVideo.WindowTitle}\" penceresini BAŞKA bir monitöre koyun, yoksa görüntü kendini tekrar tekrar yakalar (sonsuz ayna)."
+            ? $"Ekran yakalanıyor: \"{DelayedVideo.WindowTitle}\" penceresini GİZLEYİN (üst çubuk/kısayol) ya da başka monitöre koyun; " +
+              "yoksa görüntü kendini tekrar tekrar yakalar (sonsuz ayna)." +
+              (v.StartsWith("game:", StringComparison.Ordinal) ? "\nOyun yakalamada fare imleci görünmez." : "")
             : "";
     }
 

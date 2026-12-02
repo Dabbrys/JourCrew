@@ -49,6 +49,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private int _stagingW, _stagingH;
 
     private GraphicsCaptureItem? _item;
+    private DesktopDuplication? _dupCap;
+    private IntPtr _frameWaitable;
+    private const int PoolBuffers = 3; // 2 tampon oyun hızlıyken kare kaçırabiliyor
     private Direct3D11CaptureFramePool? _pool;
     private GraphicsCaptureSession? _session;
     private Windows.Graphics.SizeInt32 _poolSize;
@@ -90,20 +93,20 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             throw new InvalidOperationException("Bu Windows sürümü ekran yakalamayı desteklemiyor (Windows 10 2004 veya üstü gerekli).");
         try
         {
-            _item = CreateItem(_cfg.CaptureTarget);
-            (_device, _ctx) = D3D.CreateDevice();
+            var src = Prepare(_cfg.CaptureTarget);
+            (_device, _ctx) = D3D.CreateDevice(src.Adapter); // oyun yakalama: monitörün ekran kartı
+            src.Adapter?.Dispose();
             // Yakalama ve çizim iki ayrı iş parçacığında; Present de bağlamı kullanır.
             using (var mt = _device.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
             CreatePipeline();
 
-            var src = _item.Size;
             (_width, _height) = TargetSize(_cfg.VideoResolution, src.Width, src.Height);
             int maxDelay = _cfg.DelayMs + _cfg.DriftToleranceMs; // ses gecikmesi bu kadar uzayabilir
             int capacity = FrameSchedule.Capacity(_cfg.Fps, maxDelay);
             _schedule = new FrameSchedule(capacity, _cfg.Fps, Stopwatch.Frequency);
             CreateSlots(capacity);
             double mb = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, maxDelay) / 1048576.0;
-            _log($"Görüntü: {_item.DisplayName} → {_width}x{_height}, {_cfg.Fps} fps, {capacity} kare (~{mb:0} MB ekran kartı belleği)");
+            _log($"Görüntü: {src.Name} → {_width}x{_height}, {_cfg.Fps} fps, {capacity} kare (~{mb:0} MB ekran kartı belleği)");
 
             _window = new VideoWindow(_width, _height, _cfg.VideoWindowX, _cfg.VideoWindowY, _log);
             _window.Show();
@@ -112,7 +115,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
             _running = true;
             _winrtDevice = D3D.ToWinRT(_device!);
-            StartCapture();
+            StartCapture(src);
             _renderThread = new Thread(RenderLoop) { IsBackground = true, Name = "video-render", Priority = ThreadPriority.AboveNormal };
             _renderThread.Start();
         }
@@ -121,6 +124,25 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             Stop();
             throw;
         }
+    }
+
+    /// <summary>Hazırlanmış kaynak: ya pencere/monitör (WGC) ya da oyun yakalama (masaüstü çoğaltma).</summary>
+    private sealed record Source(GraphicsCaptureItem? Item, Vortice.DXGI.IDXGIOutput1? Output,
+                                 Vortice.DXGI.IDXGIAdapter1? Adapter, int Width, int Height, string Name);
+
+    private static Source Prepare(string target)
+    {
+        if (target.StartsWith("game:", StringComparison.Ordinal))
+        {
+            var name = target["game:".Length..];
+            var found = DesktopDuplication.Find(name)
+                        ?? throw new InvalidOperationException($"Oyun yakalama: ekran bulunamadı ({name}). Görüntü sekmesinde Yenile'ye basıp yeniden seçin.");
+            var r = found.Output.Description.DesktopCoordinates;
+            return new Source(null, found.Output, found.Adapter, r.Right - r.Left, r.Bottom - r.Top,
+                              $"Oyun yakalama ({name.TrimStart('\\', '.')})");
+        }
+        var item = CreateItem(target);
+        return new Source(item, null, null, item.Size.Width, item.Size.Height, item.DisplayName);
     }
 
     private static GraphicsCaptureItem CreateItem(string target)
@@ -184,8 +206,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             Width = (uint)_width,
             Height = (uint)_height,
             Format = Format.B8G8R8A8_UNorm,
-            BufferCount = 2,
+            BufferCount = 3,
             BufferUsage = Usage.RenderTargetOutput,
+            Flags = SwapChainFlags.FrameLatencyWaitableObject,
             SampleDescription = new SampleDescription(1, 0),
             Scaling = Scaling.Stretch,
             SwapEffect = SwapEffect.FlipDiscard,
@@ -193,6 +216,10 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         };
         _swap = factory.CreateSwapChainForHwnd(_device, hwnd, desc);
         factory.MakeWindowAssociation(hwnd, WindowAssociationFlags.IgnoreAll);
+        // Çizim monitör yenilemesine bağlı: her turda ekran yeni kare almaya hazır olana kadar beklenir.
+        using var sc2 = _swap.QueryInterface<IDXGISwapChain2>();
+        sc2.MaximumFrameLatency = 1;
+        _frameWaitable = sc2.FrameLatencyWaitableObject;
     }
 
     /// <summary>
@@ -203,28 +230,53 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     public void ChangeSource(string target)
     {
         if (!_running) throw new InvalidOperationException("Görüntü çalışmıyor.");
-        var item = CreateItem(target); // bulunamazsa eski kaynak sürer
+        var src = Prepare(target); // bulunamazsa eski kaynak sürer
+        if (src.Adapter is not null)
+        {
+            bool same = SameAdapter(src.Adapter);
+            src.Adapter.Dispose();
+            if (!same)
+            {
+                src.Output?.Dispose();
+                throw new InvalidOperationException("Bu ekran başka bir ekran kartına bağlı; bu kaynak için Durdur → Başlat yapın.");
+            }
+        }
         StopCapture();
-        _item = item;
         _sourceClosedAt = -1;
-        StartCapture();
-        _log($"Görüntü kaynağı değişti: {item.DisplayName}");
+        StartCapture(src);
+        _log($"Görüntü kaynağı değişti: {src.Name}");
+    }
+
+    private bool SameAdapter(Vortice.DXGI.IDXGIAdapter1 adapter)
+    {
+        using var dxgi = _device!.QueryInterface<IDXGIDevice>();
+        using var mine = dxgi.GetAdapter();
+        return mine.Description.Luid.Equals(adapter.Description1.Luid);
     }
 
     private void StopCapture()
     {
-        var (session, pool) = (_session, _pool);
+        var (session, pool, dup) = (_session, _pool, _dupCap);
         _session = null;
         _pool = null;
+        _dupCap = null;
+        _item = null;
         try { session?.Dispose(); } catch { }
         try { pool?.Dispose(); } catch { }
+        try { dup?.Dispose(); } catch { }
     }
 
-    private void StartCapture()
+    private void StartCapture(Source src)
     {
-        var item = _item!;
+        if (src.Output is not null)
+        {
+            _dupCap = new DesktopDuplication(_device!, src.Output, OnDuplicatedFrame, _log);
+            return;
+        }
+        var item = src.Item!;
+        _item = item;
         _poolSize = item.Size;
-        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _poolSize);
+        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, PoolBuffers, _poolSize);
         _pool.FrameArrived += OnFrame;
         item.Closed += (_, _) =>
         {
@@ -246,8 +298,24 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         _session.StartCapture();
     }
 
+    /// <summary>Oyun yakalamadan gelen kare (kendi iş parçacığında).</summary>
+    private void OnDuplicatedFrame(ID3D11Texture2D tex, int w, int h, long qpcTime)
+    {
+        if (!_running) return;
+        var slot = _schedule!.BeginWrite(qpcTime);
+        if (slot is not int k) return;
+        lock (_gpu)
+        {
+            if (!_running || _ctx is null) return;
+            DrawInto(tex, w, h, k);
+        }
+        _schedule.EndWrite(k, qpcTime);
+        CountFrame();
+    }
+
     private void OnFrame(Direct3D11CaptureFramePool pool, object _)
     {
+        Mmcss.Join("Capture");
         try
         {
             using var frame = pool.TryGetNextFrame();
@@ -258,7 +326,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             {
                 // Pencere boyutu değişti: havuzu yeni boyutla yeniden kur, bu kareyi atla.
                 _poolSize = size;
-                pool.Recreate(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
+                pool.Recreate(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, PoolBuffers, size);
                 return;
             }
             long ts = TimeConv.ToStopwatchTicks(frame.SystemRelativeTime.Ticks, Stopwatch.Frequency);
@@ -326,42 +394,52 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
 
+    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObjectEx(IntPtr handle, uint ms, bool alertable);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    private const int DxgiStatusOccluded = 0x087A0001;
+
+    /// <summary>
+    /// Monitör yenilemesiyle çizer: kendi zamanlayıcısıyla (Sleep) çizmek, yenilemeyle uyumsuz
+    /// olduğu için kareleri düzensiz gösteriyordu (takılma). Her turda swapchain'in "hazırım"
+    /// sinyali beklenir (kilit dışında, yakalamayı bekletmez), sonra <c>şimdi − gecikme</c>'nin karesi
+    /// çizilip vsync ile sunulur.
+    /// </summary>
     private void RenderLoop()
     {
+        Mmcss.Join("Games");
         timeBeginPeriod(1);
         try
         {
             long freq = Stopwatch.Frequency;
-            long interval = freq / _cfg.Fps;
-            var smooth = new Smoother(0.05);
-            long next = Stopwatch.GetTimestamp();
+            int fallbackMs = Math.Max(1, 1000 / _cfg.Fps);
+            var smooth = new Smoother(0.02);
             using var back = _swap!.GetBuffer<ID3D11Texture2D>(0);
             using var backRtv = _device!.CreateRenderTargetView(back);
             while (_running)
             {
+                if (_frameWaitable != IntPtr.Zero) WaitForSingleObjectEx(_frameWaitable, 100, true);
+                if (!_running) break;
                 long now = Stopwatch.GetTimestamp();
                 double audioMs = _audioDelayMs?.Invoke() ?? _cfg.DelayMs;
                 long delay = (long)((smooth.Next(audioMs) + _cfg.VideoOffsetMs) * freq / 1000);
                 bool closed = _sourceClosedAt >= 0 && now - _sourceClosedAt > delay;
                 var slot = closed ? null : _schedule!.SlotToShow(now, delay);
+                SharpGen.Runtime.Result hr;
                 lock (_gpu)
                 {
                     if (slot is int k) _ctx!.CopyResource(back, _slots[k]);
                     else _ctx!.ClearRenderTargetView(backRtv, new Color4(0, 0, 0, 1));
-                    var hr = _swap.Present(0, PresentFlags.None);
-                    if (hr.Failure)
-                    {
-                        string why = $"0x{hr.Code:X8}";
-                        _log($"HATA: Görüntü penceresi çizilemiyor ({why}; ekran kartı sürücüsü sıfırlanmış olabilir). Durdur → Başlat yapın.");
-                        Failed?.Invoke(why);
-                        return;
-                    }
+                    hr = _swap.Present(1, PresentFlags.None);
                 }
-
-                next += interval;
-                long wait = next - Stopwatch.GetTimestamp();
-                if (wait < -interval) next = Stopwatch.GetTimestamp(); // çok geride kaldıysak yakalama
-                else if (wait > 0) Thread.Sleep((int)(wait * 1000 / freq));
+                if (hr.Failure)
+                {
+                    string why = $"0x{hr.Code:X8}";
+                    _log($"HATA: Görüntü penceresi çizilemiyor ({why}; ekran kartı sürücüsü sıfırlanmış olabilir). Durdur → Başlat yapın.");
+                    Failed?.Invoke(why);
+                    return;
+                }
+                // Görünmüyorsa (ör. tam ekran başka uygulama) vsync beklemez: boşa dönmesin.
+                if (hr.Code == DxgiStatusOccluded || _frameWaitable == IntPtr.Zero) Thread.Sleep(fallbackMs);
             }
         }
         catch (Exception e)
@@ -404,7 +482,6 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         }
         _renderThread = null;
         StopCapture();
-        _item = null;
         try { _winrtDevice?.Dispose(); } catch { }
         _winrtDevice = null;
         lock (_gpu)
@@ -416,6 +493,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             _stagingSrv?.Dispose(); _stagingSrv = null;
             _staging?.Dispose(); _staging = null;
             _swap?.Dispose(); _swap = null;
+            if (_frameWaitable != IntPtr.Zero) { CloseHandle(_frameWaitable); _frameWaitable = IntPtr.Zero; }
             _sampler?.Dispose(); _vs?.Dispose(); _ps?.Dispose();
             _sampler = null; _vs = null; _ps = null;
             _ctx?.ClearState();

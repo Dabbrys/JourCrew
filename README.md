@@ -43,7 +43,11 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
    - **Çıkış**: **CABLE Input**.
    - **Gecikme**: Whisper ile **2000 ms** ile başlayın (ekran kartı yoksa 3000). Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi **Kayıt** sekmesine yazar; daha azsa uyarır.
 5. **Görüntü** sekmesi:
-   - **Kaynak**: oyun penceresi (listede yoksa oyunu açıp **Yenile**). Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi kadar sonra yayına geçer, Durdur → Başlat gerekmez.
+   - **Kaynak**:
+     - **Pencere: …** — oyun penceresi (kenarlıksız pencere modunda en iyisi).
+     - **Oyun yakalama (tam ekran oyunlar dahil) — Ekran N** — monitörün tamamı; tam ekran oyunları da yakalar. Oyuna kod enjekte etmez (hile korumalı oyunlarda ban riski yok). Fare imleci görünmez. Yayın Görüntüsü'nü **gizleyin** (aşağıda) ya da başka monitöre koyun.
+     - **Ekranın tamamı N** — monitörün tamamı (imleç görünür).
+     Listede yoksa **Yenile**. Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi kadar sonra yayına geçer.
    - **FPS**: 15–60 arası. Yayın için 30 genelde yeterli; 60 daha akıcı ama iki kat ekran kartı belleği ister. Tahmini bellek altında yazar.
    - **Çözünürlük**: 1080p (önerilen), 720p veya kaynak boyutu.
 6. **Yasaklı Kelimeler** sekmesi: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyip **Kaydet**:
@@ -71,7 +75,7 @@ Oyunu **kenarlıksız pencere** (borderless / windowed fullscreen) modunda çal�
 3. Live Studio'nun **oyun sesi / masaüstü sesi / sistem sesi** yakalamasını **kapatın**. Yoksa oyun sesi iki kez (biri gecikmesiz) gider.
 4. Live Studio'da başka bir **oyun yakalama, ekran yakalama veya gerçek mikrofon** kaynağı **olmamalı**. Olursa sansürsüz ses ya da gecikmesiz görüntü yayına sızar.
 
-**Yayın Görüntüsü** penceresi açık kalmalıdır: oyunun arkasında kalabilir ama **simge durumuna küçültülemez** (küçültülürse program onu geri açar). İkinci monitörünüz varsa pencereyi oraya koymak en rahatıdır. Pencerenin yeri bir sonraki açılışta hatırlanır.
+**Yayın Görüntüsü** penceresi açık kalmalıdır: oyunun arkasında kalabilir ama **simge durumuna küçültülemez** (küçültülürse program onu geri açar). Ekranda görmek istemiyorsanız üst çubuktaki **Görüntüyü gizle** düğmesi (ya da kısayolu) pencereyi bütün monitörlerin dışına taşır; pencere açık kalır ve Live Studio yakalamaya devam etmelidir. **Görüntüyü göster** geri getirir. İkinci monitörünüz varsa pencereyi oraya koymak en rahatıdır. Pencerenin yeri bir sonraki açılışta hatırlanır.
 
 Pencere ekrana sığacak boyutta açılır. Live Studio pencereyi göründüğü boyutta yakalar; pencere ne kadar büyükse yayın o kadar net olur, ikinci monitörde tam boyuta büyütebilirsiniz.
 
@@ -83,7 +87,11 @@ Pencere ekrana sığacak boyutta açılır. Live Studio pencereyi göründüğü
 
 ## Yayın sırasında
 
-- **Panik tuşu (varsayılan F9)**: mikrofonu anında susturur/açar; oyun açıkken de çalışır. Ses 1,5 sn geride gittiği için, ağzınızdan bir şey kaçtıktan sonra **1,5 sn içinde** basarsanız o da yayına çıkmaz. Tuşu **Genel** sekmesinden değiştirebilirsiniz (ör. `Ctrl+Shift+M`).
+- **Kısayollar** (**Genel** sekmesi → **Ata**'ya basıp tuşa basın; Ctrl/Alt/Shift kombinasyonları ve **fare yan tuşları (Mouse4/Mouse5)** olabilir). Oyun açıkken de çalışır ve tuşu oyundan almaz:
+  - **Mikrofonu sustur / aç** (varsayılan F9): ses gecikmeyle gittiği için, ağzınızdan bir şey kaçtıktan sonra gecikme süresi içinde basarsanız o da yayına çıkmaz.
+  - **Basılı tutunca sustur**: tuş basılıyken söyledikleriniz yayına çıkmaz.
+  - **Basılı tutunca bip**: tuş basılıyken söyledikleriniz bip'lenir (elle sansür).
+  - **Başlat / Durdur**, **Test bip**, **Yayın Görüntüsü gizle / göster**.
 - **Test bip**: o an söylediğinizi sansürler; 1,5 sn sonra yayında bip duyulmalıdır. Zinciri yayından önce denemek için kullanın.
 - **Sansür sesi** (**Sansür** sekmesi): bip, sessizlik veya kendi WAV dosyanız.
 - Pencereyi kapatınca program **sistem tepsisinde** çalışmaya devam eder (Genel sekmesinden kapatılabilir). **Windows açılınca çalıştır** ve **açılınca sansürü otomatik başlat** seçenekleri de oradadır.
@@ -106,6 +114,7 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 - **Live Studio Yayın Görüntüsü'nü siyah gösteriyor**: Pencere simge durumunda olabilir; geri açın. Sorun sürerse pencereyi ikinci monitöre ya da oyunun önüne alın.
 - **Oyun sesi yok**: **Oyun sesi** ayarını oyunu duyduğunuz cihaza getirin. Program o cihazda çalan **her sesi** (Discord, müzik vb.) yayına alır.
 - **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün; Whisper modelini **Hızlı** yapın.
+- **Yayın görüntüsü takılıyor**: Yayın Görüntüsü monitör yenilemesiyle çizilir; **FPS**'i yayın hızınızla aynı yapın (TikTok genelde 30; akıcı istiyorsanız 60 ve Live Studio'da 60 fps). Tam ekran oyunda **Oyun yakalama** kaynağını deneyin.
 
 ## Geliştirme
 
