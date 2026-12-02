@@ -12,7 +12,8 @@ public static class ModelDownloader
     {
         Directory.CreateDirectory(modelsDir);
         var target = Path.Combine(modelsDir, ModelName);
-        if (Directory.Exists(target)) return target;
+        if (Core.ModelFiles.LooksValid(target)) return target;
+        if (Directory.Exists(target)) Directory.Delete(target, true); // yarım kalmış indirme
         var zip = target + ".zip";
         using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
         using (var resp = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, ct))

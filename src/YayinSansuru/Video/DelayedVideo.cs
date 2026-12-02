@@ -82,6 +82,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         {
             _item = CreateItem(_cfg.CaptureTarget);
             (_device, _ctx) = D3D.CreateDevice();
+            // Yakalama ve çizim iki ayrı iş parçacığında; Present de bağlamı kullanır.
+            using (var mt = _device.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
             CreatePipeline();
 
             var src = _item.Size;
@@ -219,7 +221,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                 pool.Recreate(D3D.ToWinRT(_device!), DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
                 return;
             }
-            long ts = frame.SystemRelativeTime.Ticks * Stopwatch.Frequency / TimeSpan.TicksPerSecond;
+            long ts = TimeConv.ToStopwatchTicks(frame.SystemRelativeTime.Ticks, Stopwatch.Frequency);
             var slot = _schedule!.BeginWrite(ts);
             if (slot is not int k) return;
             using (var src = D3D.TextureOf(frame.Surface))
@@ -304,8 +306,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                 {
                     if (slot is int k) _ctx!.CopyResource(back, _slots[k]);
                     else _ctx!.ClearRenderTargetView(backRtv, new Color4(0, 0, 0, 1));
+                    _swap.Present(0, PresentFlags.None);
                 }
-                _swap.Present(0, PresentFlags.None);
 
                 next += interval;
                 long wait = next - Stopwatch.GetTimestamp();

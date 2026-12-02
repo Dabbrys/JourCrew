@@ -464,7 +464,7 @@ public sealed class MainForm : Form
     }
 
     // ------------------------------------------------------------------ model
-    private bool ModelReady => Directory.Exists(_cfg.ModelPath);
+    private bool ModelReady => ModelFiles.LooksValid(_cfg.ModelPath);
 
     private void UpdateModelState()
     {

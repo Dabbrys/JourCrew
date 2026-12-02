@@ -30,13 +30,15 @@ public sealed class AudioEngine : IDisposable
     private WasapiOut? _out;
     private LinearResampler? _micResampler, _gameResampler;
     private int _stopping;
+    private readonly MuteGate _mute = new();
+    private long _lastBacklogWarn;
 
     public bool Running { get; private set; }
     /// <summary>
     /// Panik tuşu: mikrofon çıkışını tamamen kapatır. Ses geciktiği için basıldığı
     /// anda son <c>delay_ms</c> içinde söylenenler de yayına çıkmaz.
     /// </summary>
-    public bool Muted { get; private set; }
+    public bool Muted => _mute.Muted;
     public int Beeps { get; private set; }
     public float MicLevel { get; private set; }
     public event Action? Stopped;
@@ -59,9 +61,18 @@ public sealed class AudioEngine : IDisposable
 
     public bool ToggleMute()
     {
-        Muted = !Muted;
-        _log(Muted ? "Mikrofon SUSTURULDU (panik tuşu)" : "Mikrofon açıldı");
-        return Muted;
+        if (_mute.Muted)
+        {
+            // Susturulmuşken söylenip tamponda bekleyenler de sessiz kalır.
+            _mute.Unmute(_micFifo.HeadIndex + _micFifo.Size);
+            _log("Mikrofon açıldı");
+        }
+        else
+        {
+            _mute.Mute(_micFifo.HeadIndex);
+            _log("Mikrofon SUSTURULDU (panik tuşu)");
+        }
+        return _mute.Muted;
     }
 
     /// <summary>Şu an söylenen sesi sansürle: gecikme sonunda yayında sansür sesi duyulmalı.</summary>
@@ -86,6 +97,12 @@ public sealed class AudioEngine : IDisposable
         _log($"Yasaklı kayıt sayısı: {_words.Count}");
         _log("Konuşma tanıma modeli yükleniyor...");
         _spotter = new Spotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log);
+        _spotter.Failed += msg =>
+        {
+            // Sansür çalışmıyorsa sansürsüz ses gitmesin: mikrofonu sustur.
+            _mute.Mute(_micFifo.HeadIndex);
+            _log($"HATA: Konuşma tanıma durdu ({msg}). Güvenlik için mikrofon SUSTURULDU; Durdur → Başlat yapın.");
+        };
         try
         {
             var micDev = Devices.FindMic(_cfg.MicDevice);
@@ -157,6 +174,12 @@ public sealed class AudioEngine : IDisposable
         for (int i = 0; i < small.Length; i++)
             BitConverter.TryWriteBytes(pcm.AsSpan(2 * i), (short)(Math.Clamp(small[i], -1f, 1f) * 32767));
         _spotter?.Feed(pcm);
+        double backlog = _spotter?.BacklogSeconds ?? 0;
+        if (backlog > _cfg.DelayMs / 1000.0 * 0.7 && Environment.TickCount64 - _lastBacklogWarn > 10_000)
+        {
+            _lastBacklogWarn = Environment.TickCount64;
+            _log($"UYARI: Konuşma tanıma {backlog:0.0} sn geride; işlemci yetişmiyor, kelimeler geç yakalanabilir. Gecikmeyi artırın veya oyun ayarlarını düşürün.");
+        }
     }
 
     private void OnGameData(object? sender, WaveInEventArgs e)
@@ -184,7 +207,7 @@ public sealed class AudioEngine : IDisposable
         var mic = new float[frames];
         int real = _micFifo.Pop(mic, out long start);
         _censor.Apply(mic, start, real);
-        if (Muted) Array.Clear(mic);
+        _mute.Apply(mic, start, real);
         float mg = (float)_cfg.MicVolume, gg = (float)_cfg.GameVolume;
         float[]? game = null;
         if (_cfg.GameAudio)

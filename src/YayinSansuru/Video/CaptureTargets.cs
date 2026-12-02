@@ -56,7 +56,11 @@ public static class CaptureTargets
 
     public static int MonitorCount() => Monitors().Count;
 
-    /// <summary>"window:&lt;başlık parçası&gt;" → pencere; bulunamazsa <see cref="IntPtr.Zero"/>.</summary>
-    public static IntPtr FindWindow(string titlePart) =>
-        Windows().FirstOrDefault(w => w.Title.Contains(titlePart, StringComparison.OrdinalIgnoreCase)).Hwnd;
+    /// <summary>Önce birebir başlık, yoksa başlığı içeren pencere; bulunamazsa <see cref="IntPtr.Zero"/>.</summary>
+    public static IntPtr FindWindow(string title)
+    {
+        var wins = Windows();
+        int i = YayinSansuru.Core.WindowMatch.Find(wins.Select(w => w.Title).ToList(), title);
+        return i < 0 ? IntPtr.Zero : wins[i].Hwnd;
+    }
 }

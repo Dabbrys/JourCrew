@@ -21,6 +21,14 @@ public sealed class Spotter : IDisposable
     private readonly Model _model;
     private readonly VoskRecognizer _rec;
     private readonly Thread _thread;
+    private volatile bool _stop;
+    private long _pendingBytes;
+
+    /// <summary>Tanıma iş parçacığı hata verip durduğunda (sansür artık çalışmıyor).</summary>
+    public event Action<string>? Failed;
+
+    /// <summary>Tanınmayı bekleyen sesin süresi (sn). Gecikmeye yaklaşırsa kelimeler geç yakalanır.</summary>
+    public double BacklogSeconds => Interlocked.Read(ref _pendingBytes) / (Rate * 2.0);
 
     public Spotter(string modelPath, WordList words, bool grammarMode,
                    Action<string, double, double> onHit, Action<string> log)
@@ -29,6 +37,8 @@ public sealed class Spotter : IDisposable
         _onHit = onHit;
         _log = log;
         Vosk.Vosk.SetLogLevel(-1);
+        if (!ModelFiles.LooksValid(modelPath))
+            throw new InvalidOperationException("Konuşma modeli eksik veya bozuk. models klasörünü silip modeli yeniden indirin.");
         _model = new Model(modelPath);
         string? grammar = null;
         if (grammarMode)
@@ -38,7 +48,7 @@ public sealed class Spotter : IDisposable
                 log("UYARI: Şu kayıtlar modelin sözlüğünde yok, tanınamayabilir: " + string.Join(", ", missing));
             if (gwords.Count == 0)
                 throw new InvalidOperationException("Yasaklı listede modelin tanıdığı hiçbir kelime yok.");
-            grammar = JsonSerializer.Serialize(gwords.Append("[unk]"));
+            grammar = Grammar.ToJson(gwords);
         }
         _rec = grammar is null ? new VoskRecognizer(_model, Rate) : new VoskRecognizer(_model, Rate, grammar);
         _rec.SetWords(true);
@@ -49,7 +59,9 @@ public sealed class Spotter : IDisposable
 
     public void Feed(byte[] pcm16)
     {
-        if (!_queue.IsAddingCompleted) _queue.Add(pcm16);
+        if (_queue.IsAddingCompleted) return;
+        Interlocked.Add(ref _pendingBytes, pcm16.Length);
+        _queue.Add(pcm16);
     }
 
     private void Handle(JsonElement items)
@@ -73,6 +85,8 @@ public sealed class Spotter : IDisposable
         {
             foreach (var data in _queue.GetConsumingEnumerable())
             {
+                if (_stop) break;
+                Interlocked.Add(ref _pendingBytes, -data.Length);
                 if (_rec.AcceptWaveform(data, data.Length))
                 {
                     using var doc = JsonDocument.Parse(_rec.Result());
@@ -88,14 +102,20 @@ public sealed class Spotter : IDisposable
         }
         catch (Exception e)
         {
-            _log($"HATA: Konuşma tanıma durdu: {e.Message}");
+            if (!_stop) Failed?.Invoke(e.Message);
         }
     }
 
     public void Dispose()
     {
+        _stop = true;
         _queue.CompleteAdding();
-        _thread.Join(2000);
+        // Tanıyıcı yerel kodda çalışırken serbest bırakılırsa program çöker; bitmediyse bırakma.
+        if (!_thread.Join(3000))
+        {
+            _log("UYARI: Konuşma tanıma zamanında durmadı; kaynakları program kapanınca serbest kalacak.");
+            return;
+        }
         _rec.Dispose();
         _model.Dispose();
     }
