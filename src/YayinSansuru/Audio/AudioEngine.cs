@@ -34,6 +34,9 @@ public sealed class AudioEngine : IDisposable
     private readonly MuteGate _mute = new();
     // Tanıma geride kalınca otomatik susturma (panik tuşundan ayrı; biri diğerini açmasın).
     private readonly MuteGate _safety = new();
+    // Basılı tutunca sustur (panik tuşundan ayrı; biri diğerini açmasın).
+    private readonly MuteGate _holdMute = new();
+    private long _holdBeepStart = -1;
     private readonly SafetyWatchdog _watchdog = new();
 
     public bool Running { get; private set; }
@@ -78,6 +81,36 @@ public sealed class AudioEngine : IDisposable
             _log("Mikrofon SUSTURULDU (panik tuşu)");
         }
         return _mute.Muted;
+    }
+
+    /// <summary>Şu ana kadar yakalanmış örnek sayısı: şimdi söylenenin yakalama sırası.</summary>
+    private long CaptureNow => _micFifo.HeadIndex + _micFifo.Size;
+
+    /// <summary>Basılı tutulduğu sürece söylenenler yayına çıkmaz (tuşa basıldığı andan itibaren).</summary>
+    public void HoldMute(bool down)
+    {
+        if (down) _holdMute.Mute(CaptureNow);
+        else _holdMute.Unmute(CaptureNow);
+    }
+
+    /// <summary>
+    /// Basılı tutulduğu sürece söylenenler bip'lenir (elle sansür). Aralık basıldığı an açık uçlu
+    /// başlar; tuş gecikmeden uzun tutulsa da başı sansürsüz çıkmaz.
+    /// </summary>
+    public void HoldBeep(bool down)
+    {
+        if (down && _holdBeepStart < 0)
+        {
+            _holdBeepStart = CaptureNow;
+            _censor.Open(_holdBeepStart);
+            Beeps++;
+            _log("[BİP] (elle, kısayol)");
+        }
+        else if (!down && _holdBeepStart >= 0)
+        {
+            _censor.Close(_holdBeepStart, CaptureNow);
+            _holdBeepStart = -1;
+        }
     }
 
     /// <summary>Şu an söylenen sesi sansürle: gecikme sonunda yayında sansür sesi duyulmalı.</summary>
@@ -236,6 +269,7 @@ public sealed class AudioEngine : IDisposable
         _censor.Apply(mic, start, real);
         _mute.Apply(mic, start, real);
         _safety.Apply(mic, start, real);
+        _holdMute.Apply(mic, start, real);
         float mg = (float)_cfg.MicVolume, gg = (float)_cfg.GameVolume;
         float[]? game = null;
         if (_cfg.GameAudio)

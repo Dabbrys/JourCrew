@@ -107,6 +107,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
             _window = new VideoWindow(_width, _height, _cfg.VideoWindowX, _cfg.VideoWindowY, _log);
             _window.Show();
+            if (_cfg.VideoWindowHidden) _window.SetHidden(true);
             CreateSwapChain(_window.Handle);
 
             _running = true;
@@ -374,7 +375,22 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     }
 
     /// <summary>"Yayın Görüntüsü" penceresinin konumu (ayarlara kaydetmek için).</summary>
-    public Point? WindowLocation => _window is { IsDisposed: false } w ? w.Location : null;
+    /// <summary>Görünür konum (gizliyken gizlenmeden önceki konum); ayarlara kaydetmek için.</summary>
+    public Point? WindowLocation => _window is { IsDisposed: false } w ? w.VisibleLocation : null;
+
+    /// <summary>Yayın Görüntüsü ekran dışında mı.</summary>
+    public bool WindowHidden => _window is { IsDisposed: false } w && w.Hidden;
+
+    /// <summary>Yayın Görüntüsü'nü ekran dışına taşır / geri getirir (arayüz iş parçacığından). Yeni durumu döndürür.</summary>
+    public bool ToggleWindowHidden()
+    {
+        if (_window is not { IsDisposed: false } w) return false;
+        w.SetHidden(!w.Hidden);
+        _log(w.Hidden
+            ? "Yayın Görüntüsü gizlendi (ekran dışında açık; Live Studio yakalamaya devam etmeli)."
+            : "Yayın Görüntüsü gösterildi.");
+        return w.Hidden;
+    }
 
     public void Stop()
     {
@@ -425,6 +441,36 @@ internal sealed class VideoWindow : Form
 {
     private readonly Action<string> _log;
     public bool AllowClose { get; set; }
+    public bool Hidden { get; private set; }
+    private Point _visibleLocation;
+
+    public Point VisibleLocation => Hidden ? _visibleLocation : Location;
+
+    /// <summary>
+    /// Gizle: pencere bütün monitörlerin dışına taşınır ama açık kalır (küçültülen pencere
+    /// yakalanamaz). Göster: gizlenmeden önceki konuma döner.
+    /// </summary>
+    public void SetHidden(bool hidden)
+    {
+        if (hidden == Hidden) return;
+        if (hidden)
+        {
+            _visibleLocation = Location;
+            var vs = SystemInformation.VirtualScreen;
+            var (x, y) = WindowPlacement.OffScreen(vs.Left, vs.Top, vs.Right, vs.Bottom, Width, Height);
+            Location = new Point(x, y);
+        }
+        else
+        {
+            var target = _visibleLocation;
+            // Monitör düzeni değiştiyse görünür bir yere getir.
+            if (!Screen.AllScreens.Any(sc => sc.WorkingArea.Contains(target.X + 50, target.Y + 50)))
+                target = Screen.PrimaryScreen!.WorkingArea.Location;
+            Location = target;
+            Activate();
+        }
+        Hidden = hidden;
+    }
 
     public VideoWindow(int width, int height, int? x, int? y, Action<string> log)
     {

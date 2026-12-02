@@ -26,7 +26,41 @@ public sealed class MainForm : Form
     private AudioEngine? _audio;
     private DelayedVideo? _video;
     private bool _starting;
-    private GlobalHotkey? _hotkey;
+    private HotkeyPoller? _poller;
+    private readonly Dictionary<string, TextBox> _hkBoxes = new();
+
+    /// <summary>(eylem, arayüz adı). Ayar alanları <see cref="HotkeyOf"/> / <see cref="SetHotkey"/>.</summary>
+    private static readonly (string Action, string Label)[] HotkeyActions =
+    {
+        ("mute", "Mikrofonu sustur / aç"),
+        ("hold_mute", "Basılı tutunca sustur"),
+        ("hold_beep", "Basılı tutunca bip (elle sansür)"),
+        ("start_stop", "Başlat / Durdur"),
+        ("test_beep", "Test bip"),
+        ("toggle_window", "Yayın Görüntüsü gizle / göster"),
+    };
+
+    private static string HotkeyOf(AppConfig c, string action) => action switch
+    {
+        "mute" => c.PanicHotkey, "hold_mute" => c.HotkeyHoldMute, "hold_beep" => c.HotkeyHoldBeep,
+        "start_stop" => c.HotkeyStartStop, "test_beep" => c.HotkeyTestBeep, "toggle_window" => c.HotkeyToggleWindow,
+        _ => "",
+    };
+
+    private static void SetHotkey(AppConfig c, string action, string key)
+    {
+        switch (action)
+        {
+            case "mute": c.PanicHotkey = key; break;
+            case "hold_mute": c.HotkeyHoldMute = key; break;
+            case "hold_beep": c.HotkeyHoldBeep = key; break;
+            case "start_stop": c.HotkeyStartStop = key; break;
+            case "test_beep": c.HotkeyTestBeep = key; break;
+            case "toggle_window": c.HotkeyToggleWindow = key; break;
+        }
+    }
+
+    private static IEnumerable<(string, string)> Bindings(AppConfig c) => HotkeyActions.Select(a => (a.Action, HotkeyOf(c, a.Action)));
 
     // Üst çubuk
     private readonly Button _startBtn = new() { Text = "▶ Başlat", Width = 110, Height = 32 };
@@ -76,7 +110,7 @@ public sealed class MainForm : Form
     private readonly RichTextBox _log = new() { ReadOnly = true, Dock = DockStyle.Fill, Font = new Font("Consolas", 10), BackColor = SystemColors.Window };
 
     // Genel
-    private readonly TextBox _panicKey = new() { Width = 120 };
+    private readonly Button _hideBtn = new() { Text = "Görüntüyü gizle", Width = 120, Height = 32, Enabled = false };
     private readonly CheckBox _winStart = new() { Text = "Windows açılınca çalıştır (sistem tepsisinde)", AutoSize = true };
     private readonly CheckBox _autoStart = new() { Text = "Program açılınca sansürü otomatik başlat", AutoSize = true };
     private readonly CheckBox _toTray = new() { Text = "Pencere kapatılınca sistem tepsisinde çalışmaya devam et", AutoSize = true };
@@ -116,7 +150,9 @@ public sealed class MainForm : Form
         UpdateWhisperState();
         UpdateVram();
         SetupTray();
-        RegisterHotkey();
+        _poller = new HotkeyPoller((action, pressed) => TryUi(() => OnHotkey(action, pressed)));
+        _poller.SetBindings(Bindings(_cfg));
+        _muteBtn.Text = MuteText(false);
         foreach (var w in warnings) Log(w);
 
         _timer.Tick += (_, _) => Poll();
@@ -169,12 +205,13 @@ public sealed class MainForm : Form
     private void BuildLayout()
     {
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(8, 6, 8, 0), WrapContents = false };
-        top.Controls.AddRange(new Control[] { _startBtn, _status, _muteBtn, _testBtn, _beepLbl, _fpsLbl,
+        top.Controls.AddRange(new Control[] { _startBtn, _status, _muteBtn, _testBtn, _hideBtn, _beepLbl, _fpsLbl,
             new Label { Text = "Mikrofon:", AutoSize = true, Padding = new Padding(12, 8, 0, 0) }, _level });
         _level.Margin = new Padding(4, 10, 0, 0);
         _startBtn.Click += (_, _) => { if (_audio is null && _video is null) StartAll(); else StopAll(); };
         _muteBtn.Click += (_, _) => ToggleMute();
         _testBtn.Click += (_, _) => _audio?.TestBeep();
+        _hideBtn.Click += (_, _) => ToggleVideoWindow();
 
         // Ses
         var ses = Grid();
@@ -263,7 +300,18 @@ public sealed class MainForm : Form
 
         // Genel
         var gen = Grid();
-        Row(gen, "Panik tuşu", _panicKey, Hint("mikrofonu anında susturur/açar; ör. F9, Ctrl+Shift+M"));
+        foreach (var (action, label) in HotkeyActions)
+        {
+            var box = new TextBox { Width = 170, ReadOnly = true };
+            var assign = new Button { Text = "Ata", AutoSize = true };
+            var clear = new Button { Text = "Temizle", AutoSize = true };
+            assign.Click += (_, _) => CaptureHotkey(box);
+            clear.Click += (_, _) => { box.Text = ""; box.Tag = ""; };
+            _hkBoxes[action] = box;
+            Row(gen, label, Flow(box, assign, clear));
+        }
+        Row(gen, "", Hint("Ata'ya basıp tuşa veya kombinasyona basın (Ctrl/Alt/Shift, fare yan tuşları dahil; Esc: iptal).\n" +
+                          "Kısayollar oyun açıkken de çalışır ve tuşu oyundan almaz."));
         Row(gen, "", _winStart);
         Row(gen, "", _autoStart);
         Row(gen, "", _toTray);
@@ -314,7 +362,12 @@ public sealed class MainForm : Form
         _wModel.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, _cfg.WhisperModel));
         _wGpu.Checked = _cfg.WhisperGpu;
         _logTranscript.Checked = _cfg.LogTranscript;
-        _panicKey.Text = _cfg.PanicHotkey;
+        foreach (var (action, _) in HotkeyActions)
+        {
+            var key = HotkeyOf(_cfg, action);
+            _hkBoxes[action].Text = key;
+            _hkBoxes[action].Tag = key;
+        }
         _autoStart.Checked = _cfg.AutoStart;
         _toTray.Checked = _cfg.CloseToTray;
         try { _winStart.Checked = AutoStart.IsEnabled(); } catch { _winStart.Enabled = false; }
@@ -346,7 +399,7 @@ public sealed class MainForm : Form
         c.WhisperModel = SelectedWhisperModel;
         c.WhisperGpu = _wGpu.Checked;
         c.LogTranscript = _logTranscript.Checked;
-        c.PanicHotkey = _panicKey.Text.Trim();
+        foreach (var (action, _) in HotkeyActions) SetHotkey(c, action, (_hkBoxes[action].Tag as string ?? "").Trim());
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;
         c.Clamp();
@@ -356,10 +409,20 @@ public sealed class MainForm : Form
     private bool SaveSettings(bool showStatus)
     {
         var c = Collect();
-        try { HotkeyParser.Parse(c.PanicHotkey); }
-        catch (FormatException e)
+        foreach (var (action, label) in HotkeyActions)
         {
-            MessageBox.Show(this, $"Panik tuşu geçersiz: {e.Message}", "Ayarlar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            var key = HotkeyOf(c, action);
+            if (key.Length > 0 && !HotkeyParser.TryParse(key, out _, out _))
+            {
+                MessageBox.Show(this, $"Kısayol geçersiz ({label}): {key}", "Ayarlar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+        }
+        var dup = HotkeyMatcher.Duplicates(HotkeyActions.Select(a => HotkeyOf(c, a.Action)));
+        if (dup.Count > 0)
+        {
+            MessageBox.Show(this, $"Aynı kısayol birden çok işleve atanmış: {string.Join(", ", dup)}", "Ayarlar",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
         if (c.CensorMode == "sound" && !File.Exists(c.CensorSound))
@@ -367,13 +430,13 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "Sansür ses dosyası bulunamadı. Gözat… ile bir WAV dosyası seçin.", "Ayarlar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
-        bool hotkeyChanged = c.PanicHotkey != _cfg.PanicHotkey;
         if (_video?.WindowLocation is Point p) { c.VideoWindowX = p.X; c.VideoWindowY = p.Y; }
         _cfg = c;
         _cfg.Save(_cfgPath);
         try { if (_winStart.Enabled && _winStart.Checked != AutoStart.IsEnabled()) AutoStart.Set(_winStart.Checked); }
         catch (Exception e) { Log($"UYARI: Otomatik başlatma ayarlanamadı: {e.Message}"); }
-        if (hotkeyChanged || _hotkey is null) RegisterHotkey();
+        _poller?.SetBindings(Bindings(_cfg));
+        _muteBtn.Text = MuteText(_audio?.Muted == true);
         if (showStatus)
         {
             _status.Text = _audio is null ? "Ayarlar kaydedildi" : "Kaydedildi. Etkin olması için Durdur → Başlat yapın.";
@@ -702,7 +765,8 @@ public sealed class MainForm : Form
         audio.Stopped += () => TryUi(StopAll);
         video.Failed += _ => TryUi(StopAll);
         _startBtn.Text = "■ Durdur";
-        _startBtn.Enabled = _muteBtn.Enabled = _testBtn.Enabled = true;
+        _startBtn.Enabled = _muteBtn.Enabled = _testBtn.Enabled = _hideBtn.Enabled = true;
+        _hideBtn.Text = video.WindowHidden ? "Görüntüyü göster" : "Görüntüyü gizle";
         _status.Text = $"YAYINDA — gecikme {cfg.DelayMs} ms";
         _status.ForeColor = Color.Green;
         _tray.Text = "Yayın Sansürü — YAYINDA";
@@ -731,7 +795,7 @@ public sealed class MainForm : Form
         _level.Value = 0;
         _startBtn.Text = "▶ Başlat";
         _startBtn.Enabled = true;
-        _muteBtn.Enabled = _testBtn.Enabled = false;
+        _muteBtn.Enabled = _testBtn.Enabled = _hideBtn.Enabled = false;
         _muteBtn.Text = MuteText(false);
         _muteBtn.BackColor = SystemColors.Control;
         _status.Text = "Durdu";
@@ -752,21 +816,41 @@ public sealed class MainForm : Form
     }
 
     private string MuteText(bool muted) =>
-        (muted ? "🔊 Aç" : "🔇 Sustur") + (_hotkey is null ? "" : $" ({_hotkey.Text})");
+        (muted ? "🔊 Aç" : "🔇 Sustur") + (string.IsNullOrEmpty(_cfg.PanicHotkey) ? "" : $" ({_cfg.PanicHotkey})");
 
-    private void RegisterHotkey()
+    private void CaptureHotkey(TextBox box)
     {
-        _hotkey?.Dispose();
-        _hotkey = null;
-        try
+        if (_poller is null) return;
+        var before = box.Tag as string ?? "";
+        box.Text = "Tuşa basın… (Esc: iptal)";
+        _poller.Capture(key => TryUi(() =>
         {
-            _hotkey = new GlobalHotkey(_cfg.PanicHotkey, () => BeginInvoke(ToggleMute));
-            _muteBtn.Text = MuteText(_audio?.Muted == true);
-        }
-        catch (Exception e) when (e is FormatException or InvalidOperationException)
+            var k = key ?? before;
+            box.Text = k;
+            box.Tag = k;
+        }));
+    }
+
+    private void OnHotkey(string action, bool pressed)
+    {
+        switch (action)
         {
-            Log($"UYARI: Panik tuşu: {e.Message}");
+            case "mute" when pressed: ToggleMute(); break;
+            case "hold_mute": _audio?.HoldMute(pressed); break;
+            case "hold_beep": _audio?.HoldBeep(pressed); break;
+            case "start_stop" when pressed: if (_audio is null && _video is null) StartAll(); else StopAll(); break;
+            case "test_beep" when pressed: _audio?.TestBeep(); break;
+            case "toggle_window" when pressed: ToggleVideoWindow(); break;
         }
+    }
+
+    private void ToggleVideoWindow()
+    {
+        if (_video is null) return;
+        bool hidden = _video.ToggleWindowHidden();
+        _hideBtn.Text = hidden ? "Görüntüyü göster" : "Görüntüyü gizle";
+        _cfg.VideoWindowHidden = hidden;
+        try { _cfg.Save(_cfgPath); } catch { }
     }
 
     // ------------------------------------------------------------------ kayıt
@@ -803,6 +887,7 @@ public sealed class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("Göster", null, (_, _) => ShowNormal());
         menu.Items.Add("Sustur / Aç", null, (_, _) => ToggleMute());
+        menu.Items.Add("Yayın Görüntüsü gizle / göster", null, (_, _) => ToggleVideoWindow());
         menu.Items.Add("Başlat / Durdur", null, (_, _) => { if (_audio is null && _video is null) StartAll(); else StopAll(); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Çıkış", null, (_, _) => ExitApp());
@@ -851,7 +936,7 @@ public sealed class MainForm : Form
         _exiting = true;
         _timer.Stop();
         StopAll();
-        _hotkey?.Dispose();
+        _poller?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         base.OnFormClosing(e);
