@@ -72,11 +72,11 @@ public sealed class AppConfig
         AllowTrailingCommas = true,
     };
 
-    private static readonly HashSet<string> Known = typeof(AppConfig)
+    private static readonly Dictionary<string, PropertyInfo> Known = typeof(AppConfig)
         .GetProperties()
-        .Select(p => p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name)
-        .OfType<string>()
-        .ToHashSet();
+        .Select(p => (Name: p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name, Prop: p))
+        .Where(x => x.Name is not null)
+        .ToDictionary(x => x.Name!, x => x.Prop);
 
     public AppConfig Clone() => (AppConfig)MemberwiseClone();
 
@@ -91,11 +91,16 @@ public sealed class AppConfig
         BeepVolume = Math.Clamp(BeepVolume, 0, 1);
         PadMs = Math.Clamp(PadMs, 0, 500);
         BeepHz = Math.Clamp(BeepHz, 100, 8000);
+        // Konuşma tanıma 16 kHz ister; örnekleme hızı onun katı olmalı.
+        if (SampleRate is not (16000 or 32000 or 48000)) SampleRate = 48000;
+        BlockMs = Math.Clamp(BlockMs, 5, 100);
+        DriftToleranceMs = Math.Clamp(DriftToleranceMs, 20, 1000);
     }
 
     /// <summary>
-    /// Dosya yoksa varsayılanları yazar. Bozuk dosyada varsayılanları döndürür
-    /// (dosyaya dokunmaz). Bilinmeyen anahtarlar uyarı olarak döner.
+    /// Dosya yoksa varsayılanları yazar. Bozuk dosyada varsayılanları döndürür ve dosyayı
+    /// <c>config.json.bak</c> olarak saklar. Her ayar ayrı okunur: biri hatalıysa yalnızca o
+    /// varsayılana döner; <c>null</c> değerler varsayılan sayılır. Bilinmeyen anahtarlar uyarı olarak döner.
     /// </summary>
     public static (AppConfig Config, List<string> Warnings) Load(string path)
     {
@@ -107,28 +112,72 @@ public sealed class AppConfig
             catch (Exception e) { warnings.Add($"UYARI: {path} yazılamadı: {e.Message}"); }
             return (def, warnings);
         }
-        try
-        {
-            var text = File.ReadAllText(path);
-            using (var doc = JsonDocument.Parse(text, new JsonDocumentOptions
-                   { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
-            {
-                if (doc.RootElement.ValueKind == JsonValueKind.Object)
-                {
-                    var unknown = doc.RootElement.EnumerateObject().Select(p => p.Name)
-                        .Where(n => !Known.Contains(n)).OrderBy(n => n).ToList();
-                    if (unknown.Count > 0)
-                        warnings.Add("UYARI: config.json'da bilinmeyen ayarlar yok sayıldı: " + string.Join(", ", unknown));
-                }
-            }
-            var cfg = JsonSerializer.Deserialize<AppConfig>(text, Options) ?? new AppConfig();
-            cfg.Clamp();
-            return (cfg, warnings);
-        }
-        catch (Exception e) when (e is JsonException or IOException or InvalidOperationException)
+        string text;
+        try { text = File.ReadAllText(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             warnings.Add($"UYARI: config.json okunamadı ({e.Message}). Varsayılan ayarlar kullanılıyor.");
             return (new AppConfig(), warnings);
+        }
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(text, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                doc.Dispose();
+                throw new JsonException("kök bir nesne değil");
+            }
+        }
+        catch (JsonException e)
+        {
+            var bak = path + ".bak";
+            try { File.Copy(path, bak, overwrite: true); } catch (Exception) { bak = "(yedeklenemedi)"; }
+            warnings.Add($"UYARI: config.json bozuk ({e.Message}). Varsayılan ayarlar kullanılıyor; eski dosya {Path.GetFileName(bak)} olarak saklandı.");
+            return (new AppConfig(), warnings);
+        }
+
+        var cfg = new AppConfig();
+        var unknown = new List<string>();
+        var bad = new List<string>();
+        using (doc)
+        {
+            foreach (var p in doc.RootElement.EnumerateObject())
+            {
+                if (!Known.TryGetValue(p.Name, out var prop)) { unknown.Add(p.Name); continue; }
+                if (p.Value.ValueKind == JsonValueKind.Null) continue; // null = varsayılan
+                if (TryRead(p.Value, prop.PropertyType, out var value)) prop.SetValue(cfg, value);
+                else bad.Add(p.Name);
+            }
+        }
+        if (unknown.Count > 0)
+            warnings.Add("UYARI: config.json'da bilinmeyen ayarlar yok sayıldı: " + string.Join(", ", unknown.OrderBy(n => n)));
+        if (bad.Count > 0)
+            warnings.Add("UYARI: config.json'da okunamayan ayarlar varsayılana döndü: " + string.Join(", ", bad));
+        cfg.Clamp();
+        return (cfg, warnings);
+    }
+
+    private static bool TryRead(JsonElement e, Type type, out object? value)
+    {
+        value = null;
+        var t = Nullable.GetUnderlyingType(type) ?? type;
+        // 1500.0 gibi ondalıklı yazılmış tam sayılar kabul edilir.
+        if (t == typeof(int) && e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out var d)
+            && Math.Abs(d) < int.MaxValue)
+        {
+            value = (int)Math.Round(d);
+            return true;
+        }
+        try
+        {
+            value = e.Deserialize(type, Options);
+            return value is not null;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return false;
         }
     }
 

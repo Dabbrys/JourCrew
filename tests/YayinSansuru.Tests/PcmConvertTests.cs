@@ -31,8 +31,8 @@ public class PcmConvertTests
     {
         Assert.Equal(new[] { 0.5f, 0f }, PcmConvert.Remix(new[] { 1f, 0f, 0.5f, -0.5f }, 2, 1));
         Assert.Equal(new[] { 0.3f, 0.3f }, PcmConvert.Remix(new[] { 0.3f }, 1, 2));
-        // 5.1 -> stereo: ilk iki kanal
-        Assert.Equal(new[] { 1f, 2f }, PcmConvert.Remix(new[] { 1f, 2f, 3f, 4f, 5f, 6f }, 6, 2));
+        // 5.1 -> stereo: yalnızca ön sol/sağda ses varsa aynen geçer (orta/arka için bkz. MinorFixTests)
+        Assert.Equal(new[] { 1f, 2f }, PcmConvert.Remix(new[] { 1f, 2f, 0f, 0f, 0f, 0f }, 6, 2));
     }
 
     [Fact]

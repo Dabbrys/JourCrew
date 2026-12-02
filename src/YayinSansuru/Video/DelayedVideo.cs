@@ -62,15 +62,25 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private long _sourceClosedAt = -1;
     private int _framesThisSecond;
     private long _fpsWindowStart;
+    private Windows.Graphics.DirectX.Direct3D11.IDirect3DDevice? _winrtDevice;
+    private readonly Func<double>? _audioDelayMs;
+
+    /// <summary>Görüntü kalıcı olarak durduğunda (ör. ekran kartı sürücüsü sıfırlandı).</summary>
+    public event Action<string>? Failed;
 
     public bool Running => _running;
     /// <summary>Son bir saniyede halkaya alınan kare sayısı.</summary>
     public double CapturedFps { get; private set; }
 
-    public DelayedVideo(AppConfig cfg, Action<string> log)
+    /// <param name="audioDelayMs">
+    /// Sesin o anki gerçek gecikmesi. Ses tamponu saat kaymasını düzeltirken gecikme
+    /// <c>delay_ms</c> ile <c>delay_ms + drift_tolerance_ms</c> arasında oynar; görüntü bunu izler.
+    /// </param>
+    public DelayedVideo(AppConfig cfg, Action<string> log, Func<double>? audioDelayMs = null)
     {
         _cfg = cfg;
         _log = log;
+        _audioDelayMs = audioDelayMs;
     }
 
     /// <summary>Arayüz iş parçacığından çağrılmalı (pencere oluşturur).</summary>
@@ -88,10 +98,11 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
             var src = _item.Size;
             (_width, _height) = TargetSize(_cfg.VideoResolution, src.Width, src.Height);
-            int capacity = FrameSchedule.Capacity(_cfg.Fps, _cfg.DelayMs);
+            int maxDelay = _cfg.DelayMs + _cfg.DriftToleranceMs; // ses gecikmesi bu kadar uzayabilir
+            int capacity = FrameSchedule.Capacity(_cfg.Fps, maxDelay);
             _schedule = new FrameSchedule(capacity, _cfg.Fps, Stopwatch.Frequency);
             CreateSlots(capacity);
-            double mb = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, _cfg.DelayMs) / 1048576.0;
+            double mb = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, maxDelay) / 1048576.0;
             _log($"Görüntü: {_item.DisplayName} → {_width}x{_height}, {_cfg.Fps} fps, {capacity} kare (~{mb:0} MB ekran kartı belleği)");
 
             _window = new VideoWindow(_width, _height, _cfg.VideoWindowX, _cfg.VideoWindowY, _log);
@@ -112,12 +123,13 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
     private static GraphicsCaptureItem CreateItem(string target)
     {
-        if (target.StartsWith("monitor:", StringComparison.Ordinal) &&
-            int.TryParse(target["monitor:".Length..], out int idx))
+        if (target.StartsWith("monitor:", StringComparison.Ordinal))
         {
+            var name = target["monitor:".Length..];
             var mons = CaptureTargets.Monitors();
-            if (idx < 0 || idx >= mons.Count) throw new InvalidOperationException($"Ekran bulunamadı: {idx + 1}");
-            return D3D.ItemForMonitor(mons[idx]);
+            int idx = MonitorTarget.Resolve(mons.Select(m => m.Name).ToList(), name);
+            if (idx < 0) throw new InvalidOperationException($"Ekran bulunamadı: {name}. Görüntü sekmesinde Yenile'ye basıp yeniden seçin.");
+            return D3D.ItemForMonitor(mons[idx].Handle);
         }
         if (target.StartsWith("window:", StringComparison.Ordinal))
         {
@@ -183,9 +195,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
     private void StartCapture()
     {
-        var winrtDevice = D3D.ToWinRT(_device!);
+        _winrtDevice = D3D.ToWinRT(_device!);
         _poolSize = _item!.Size;
-        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _poolSize);
+        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _poolSize);
         _pool.FrameArrived += OnFrame;
         _item.Closed += (_, _) =>
         {
@@ -218,7 +230,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             {
                 // Pencere boyutu değişti: havuzu yeni boyutla yeniden kur, bu kareyi atla.
                 _poolSize = size;
-                pool.Recreate(D3D.ToWinRT(_device!), DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
+                pool.Recreate(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
                 return;
             }
             long ts = TimeConv.ToStopwatchTicks(frame.SystemRelativeTime.Ticks, Stopwatch.Frequency);
@@ -293,20 +305,29 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         {
             long freq = Stopwatch.Frequency;
             long interval = freq / _cfg.Fps;
-            long delay = (long)(_cfg.DelayMs + _cfg.VideoOffsetMs) * freq / 1000;
+            var smooth = new Smoother(0.05);
             long next = Stopwatch.GetTimestamp();
             using var back = _swap!.GetBuffer<ID3D11Texture2D>(0);
             using var backRtv = _device!.CreateRenderTargetView(back);
             while (_running)
             {
                 long now = Stopwatch.GetTimestamp();
+                double audioMs = _audioDelayMs?.Invoke() ?? _cfg.DelayMs;
+                long delay = (long)((smooth.Next(audioMs) + _cfg.VideoOffsetMs) * freq / 1000);
                 bool closed = _sourceClosedAt >= 0 && now - _sourceClosedAt > delay;
                 var slot = closed ? null : _schedule!.SlotToShow(now, delay);
                 lock (_gpu)
                 {
                     if (slot is int k) _ctx!.CopyResource(back, _slots[k]);
                     else _ctx!.ClearRenderTargetView(backRtv, new Color4(0, 0, 0, 1));
-                    _swap.Present(0, PresentFlags.None);
+                    var hr = _swap.Present(0, PresentFlags.None);
+                    if (hr.Failure)
+                    {
+                        string why = $"0x{hr.Code:X8}";
+                        _log($"HATA: Görüntü penceresi çizilemiyor ({why}; ekran kartı sürücüsü sıfırlanmış olabilir). Durdur → Başlat yapın.");
+                        Failed?.Invoke(why);
+                        return;
+                    }
                 }
 
                 next += interval;
@@ -331,11 +352,19 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     public void Stop()
     {
         _running = false;
-        _renderThread?.Join(1000);
+        // Çizim döngüsü her turda kısa sürer; bitmeden GPU kaynakları bırakılmamalı.
+        if (_renderThread is { } rt && !rt.Join(5000))
+        {
+            _log("UYARI: Görüntü çizimi zamanında durmadı; ekran kartı kaynakları program kapanınca serbest kalacak.");
+            _renderThread = null;
+            return;
+        }
         _renderThread = null;
         try { _session?.Dispose(); } catch { }
         try { _pool?.Dispose(); } catch { }
         _session = null; _pool = null; _item = null;
+        try { _winrtDevice?.Dispose(); } catch { }
+        _winrtDevice = null;
         lock (_gpu)
         {
             foreach (var r in _slotRtvs) r.Dispose();
@@ -375,7 +404,11 @@ internal sealed class VideoWindow : Form
     {
         _log = log;
         Text = DelayedVideo.WindowTitle;
-        ClientSize = new System.Drawing.Size(width, height);
+        // Ekrandan büyükse en-boy oranı korunarak küçültülür (görüntü yine tam çözünürlükte
+        // çizilir; pencere büyütüldükçe Live Studio daha net yakalar).
+        var screen = x is int sx && y is int sy ? Screen.FromPoint(new Point(sx, sy)) : Screen.PrimaryScreen!;
+        var (cw, ch) = WindowFit.Fit(width, height, screen.WorkingArea.Width, screen.WorkingArea.Height, 0.9);
+        ClientSize = new System.Drawing.Size(cw, ch);
         MinimizeBox = false;
         BackColor = System.Drawing.Color.Black;
         ShowInTaskbar = true;
@@ -384,6 +417,17 @@ internal sealed class VideoWindow : Form
         {
             StartPosition = FormStartPosition.Manual;
             Location = new Point(px, py);
+        }
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        // Win+D vb. ile küçültülen pencere yakalanamaz: geri aç.
+        if (WindowState == FormWindowState.Minimized && !AllowClose)
+        {
+            BeginInvoke(() => WindowState = FormWindowState.Normal);
+            _log("Yayın Görüntüsü simge durumuna küçültülemez (yayında görüntü kesilir); geri açıldı.");
         }
     }
 

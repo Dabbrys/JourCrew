@@ -33,6 +33,12 @@ public sealed class DelayFifo
 
     public int Size { get { lock (_lock) return _size; } }
 
+    /// <summary>
+    /// Şu an çıkışa giden sesin ne kadar geriden geldiği (kare). Kayma düzeltmesi yüzünden
+    /// hedef ile hedef + tolerans arasında oynar; görüntü gecikmesi bunu izler.
+    /// </summary>
+    public int CurrentDelayFrames { get { lock (_lock) return Math.Clamp(_size, Target, Target + Tolerance); } }
+
     public DelayFifo(int channels, int target, int tolerance)
     {
         if (channels < 1) throw new ArgumentOutOfRangeException(nameof(channels));

@@ -41,6 +41,8 @@ public sealed class AudioEngine : IDisposable
     public bool Muted => _mute.Muted;
     public int Beeps { get; private set; }
     public float MicLevel { get; private set; }
+    /// <summary>Yayına giden sesin o anki gecikmesi (ms); görüntü gecikmesi bunu izler.</summary>
+    public double CurrentDelayMs => _micFifo.CurrentDelayFrames * 1000.0 / _rate;
     public event Action? Stopped;
 
     public AudioEngine(AppConfig cfg, Action<string> log)
@@ -155,7 +157,8 @@ public sealed class AudioEngine : IDisposable
         bool isFloat = f.Encoding == WaveFormatEncoding.IeeeFloat ||
                        (f is WaveFormatExtensible ext && ext.SubFormat == NAudio.Dmo.AudioMediaSubtypes.MEDIASUBTYPE_IEEE_FLOAT);
         var x = PcmConvert.ToFloat(buffer.AsSpan(0, count), f.BitsPerSample, isFloat);
-        return PcmConvert.Remix(x, f.Channels, dstChannels);
+        // Mikrofon: ölü kanalı yok sayan mono; oyun sesi: 5.1/7.1 dahil stereoya karıştırma.
+        return dstChannels == 1 ? PcmConvert.MicToMono(x, f.Channels) : PcmConvert.Remix(x, f.Channels, dstChannels);
     }
 
     private void OnMicData(object? sender, WaveInEventArgs e)

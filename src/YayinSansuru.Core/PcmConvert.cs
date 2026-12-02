@@ -27,14 +27,59 @@ public static class PcmConvert
     }
 
     /// <summary>
+    /// Mikrofon için mono: ses taşıyan kanalların ortalaması. Stereo mikrofonlarda bir kanal
+    /// ölüyse (bu bloktaki enerjisi diğerinin %10'undan azsa) yok sayılır; ses yarıya düşmez.
+    /// </summary>
+    public static float[] MicToMono(float[] x, int channels)
+    {
+        if (channels == 1) return x;
+        int frames = x.Length / channels;
+        var energy = new double[channels];
+        for (int i = 0; i < frames * channels; i++) energy[i % channels] += x[i] * (double)x[i];
+        double max = energy.Max();
+        var live = Enumerable.Range(0, channels).Where(c => max == 0 || energy[c] >= max * 0.01).ToArray(); // %10 genlik = %1 enerji
+        var y = new float[frames];
+        for (int f = 0; f < frames; f++)
+        {
+            float sum = 0;
+            foreach (int c in live) sum += x[f * channels + c];
+            y[f] = sum / live.Length;
+        }
+        return y;
+    }
+
+    private const float Minus3dB = 0.7071f;
+
+    /// <summary>
+    /// Çok kanallı düzeni stereoya indirmek için her kanalın (sol, sağ) ağırlığı (WAVE kanal sırası).
+    /// Orta kanal (diyaloglar) iki tarafa da gider; LFE atılır; arka/yan kanallar kendi tarafına.
+    /// </summary>
+    private static (float L, float R)[] StereoWeights(int channels)
+    {
+        (float, float) fl = (1, 0), fr = (0, 1), fc = (Minus3dB, Minus3dB), lfe = (0, 0),
+                       bl = (Minus3dB, 0), br = (0, Minus3dB), bc = (0.5f, 0.5f);
+        return channels switch
+        {
+            3 => new[] { fl, fr, fc },
+            4 => new[] { fl, fr, bl, br },
+            5 => new[] { fl, fr, fc, bl, br },
+            6 => new[] { fl, fr, fc, lfe, bl, br },
+            7 => new[] { fl, fr, fc, lfe, bc, bl, br },
+            8 => new[] { fl, fr, fc, lfe, bl, br, bl, br },
+            _ => Enumerable.Range(0, channels).Select(c => c == 0 ? fl : c == 1 ? fr : lfe).ToArray(),
+        };
+    }
+
+    /// <summary>
     /// Kanal sayısını değiştirir: 1'e indirirken ortalama alır; 2'ye çıkarırken monoyu
-    /// çoğaltır; çok kanallıdan 2'ye inerken ilk iki kanalı (sol/sağ) alır.
+    /// çoğaltır; çok kanallıdan (5.1, 7.1...) 2'ye inerken orta ve arka kanalları karıştırır.
     /// </summary>
     public static float[] Remix(float[] x, int srcChannels, int dstChannels)
     {
         if (srcChannels == dstChannels) return x;
         int frames = x.Length / srcChannels;
         var y = new float[frames * dstChannels];
+        var weights = dstChannels == 2 && srcChannels > 2 ? StereoWeights(srcChannels) : null;
         for (int f = 0; f < frames; f++)
         {
             int si = f * srcChannels;
@@ -43,6 +88,17 @@ public static class PcmConvert
                 float sum = 0;
                 for (int c = 0; c < srcChannels; c++) sum += x[si + c];
                 y[f] = sum / srcChannels;
+            }
+            else if (weights is not null)
+            {
+                float l = 0, r = 0;
+                for (int c = 0; c < srcChannels; c++)
+                {
+                    l += x[si + c] * weights[c].L;
+                    r += x[si + c] * weights[c].R;
+                }
+                y[2 * f] = l;
+                y[2 * f + 1] = r;
             }
             else
             {

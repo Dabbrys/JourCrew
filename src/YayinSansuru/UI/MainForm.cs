@@ -388,16 +388,25 @@ public sealed class MainForm : Form
                 _source.Items.Add("Pencere: " + title);
                 _sourceValues.Add("window:" + title);
             }
-            int mons = CaptureTargets.MonitorCount();
-            for (int i = 0; i < mons; i++)
+            var mons = CaptureTargets.Monitors();
+            for (int i = 0; i < mons.Count; i++)
             {
-                _source.Items.Add($"Ekranın tamamı {i + 1}");
-                _sourceValues.Add($"monitor:{i}");
+                var name = mons[i].Name;
+                _source.Items.Add($"Ekranın tamamı {i + 1} ({name.TrimStart('\\', '.')})");
+                _sourceValues.Add($"monitor:{name}");
             }
         }
         catch (Exception e) { Log($"Pencereler okunamadı: {e.Message}"); }
 
         int idx = _sourceValues.IndexOf(current);
+        if (idx < 0 && current.StartsWith("monitor:", StringComparison.Ordinal))
+        {
+            // Eski biçim ("monitor:0") veya ad değişmiş: aynı ekranı bul.
+            var names = _sourceValues.Where(v => v.StartsWith("monitor:", StringComparison.Ordinal))
+                                     .Select(v => v["monitor:".Length..]).ToList();
+            int m = MonitorTarget.Resolve(names, current["monitor:".Length..]);
+            if (m >= 0) idx = _sourceValues.IndexOf("monitor:" + names[m]);
+        }
         if (idx < 0 && current.StartsWith("window:", StringComparison.Ordinal))
         {
             var part = current["window:".Length..];
@@ -424,7 +433,8 @@ public sealed class MainForm : Form
 
     private void UpdateVram()
     {
-        int fps = (int)_fps.Value, delay = (int)_delay.Value;
+        // Ses tamponu kaymayı düzeltirken gecikme drift toleransı kadar uzayabilir; halka buna göre.
+        int fps = (int)_fps.Value, delay = (int)_delay.Value + _cfg.DriftToleranceMs;
         var (w, h) = _res.SelectedIndex == 1 ? (1280, 720) : (1920, 1080);
         double mb = FrameSchedule.VramBytes(w, h, fps, delay) / 1048576.0;
         _vram.Text = $"Tahmini ekran kartı belleği: ~{mb:0} MB ({FrameSchedule.Capacity(fps, delay)} kare)" +
@@ -525,20 +535,42 @@ public sealed class MainForm : Form
             {
                 audio = new AudioEngine(cfg, Log);
                 audio.Start();
-                BeginInvoke(() => StartVideo(cfg, audio));
             }
             catch (Exception e)
             {
                 Log($"HATA: {e.Message}");
                 audio?.Dispose();
-                BeginInvoke(OnStopped);
+                TryUi(OnStopped);
+                return;
             }
+            // Program bu arada kapandıysa sesi bırak.
+            if (!TryUi(() => StartVideo(cfg, audio))) audio.Dispose();
         });
+    }
+
+    /// <summary>Arayüz iş parçacığında çalıştır; pencere kapanmışsa false.</summary>
+    private bool TryUi(Action action)
+    {
+        if (_exiting || IsDisposed) return false;
+        try
+        {
+            BeginInvoke(action);
+            return true;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException)
+        {
+            return false;
+        }
     }
 
     private void StartVideo(AppConfig cfg, AudioEngine audio)
     {
-        var video = new DelayedVideo(cfg, Log);
+        if (_exiting)
+        {
+            audio.Dispose();
+            return;
+        }
+        var video = new DelayedVideo(cfg, Log, () => audio.CurrentDelayMs);
         try
         {
             video.Start();
@@ -554,7 +586,8 @@ public sealed class MainForm : Form
         _audio = audio;
         _video = video;
         _starting = false;
-        audio.Stopped += () => { if (!_exiting) BeginInvoke(StopAll); };
+        audio.Stopped += () => TryUi(StopAll);
+        video.Failed += _ => TryUi(StopAll);
         _startBtn.Text = "■ Durdur";
         _startBtn.Enabled = _muteBtn.Enabled = _testBtn.Enabled = true;
         _status.Text = $"YAYINDA — gecikme {cfg.DelayMs} ms";

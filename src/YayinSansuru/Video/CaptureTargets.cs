@@ -18,6 +18,16 @@ public static class CaptureTargets
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc cb, IntPtr data);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfoEx
+    {
+        public int cbSize;
+        public int rcLeft, rcTop, rcRight, rcBottom;
+        public int wkLeft, wkTop, wkRight, wkBottom;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr hmon, ref MonitorInfoEx info);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
 
     private const int GWL_EXSTYLE = -20;
@@ -47,14 +57,22 @@ public static class CaptureTargets
         return list;
     }
 
-    public static List<IntPtr> Monitors()
+    /// <summary>
+    /// Ekranlar ve aygıt adları (ör. <c>\\.\DISPLAY1</c>). Sıra açılıştan açılışa değişebilir,
+    /// ad değişmez; bu yüzden ayarlara ad kaydedilir.
+    /// </summary>
+    public static List<(string Name, IntPtr Handle)> Monitors()
     {
-        var list = new List<IntPtr>();
-        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, _, _, _) => { list.Add(m); return true; }, IntPtr.Zero);
+        var list = new List<(string, IntPtr)>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, _, _, _) =>
+        {
+            var info = new MonitorInfoEx { cbSize = Marshal.SizeOf<MonitorInfoEx>(), szDevice = "" };
+            string name = GetMonitorInfo(m, ref info) ? info.szDevice : $"{list.Count}";
+            list.Add((name, m));
+            return true;
+        }, IntPtr.Zero);
         return list;
     }
-
-    public static int MonitorCount() => Monitors().Count;
 
     /// <summary>Önce birebir başlık, yoksa başlığı içeren pencere; bulunamazsa <see cref="IntPtr.Zero"/>.</summary>
     public static IntPtr FindWindow(string title)

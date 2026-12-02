@@ -25,9 +25,10 @@ public static class WavReader
         while (pos + 8 <= bytes.Length)
         {
             string id = Encoding.ASCII.GetString(bytes, pos, 4);
-            int len = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(pos + 4));
+            // Akış olarak yazılan WAV'larda boyut 0xFFFFFFFF olur: "dosyanın geri kalanı".
+            uint rawLen = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(pos + 4));
             int body = pos + 8;
-            len = Math.Clamp(len, 0, bytes.Length - body);
+            int len = (int)Math.Min(rawLen, (uint)(bytes.Length - body));
             if (id == "fmt " && len >= 16)
             {
                 var f = bytes.AsSpan(body);
@@ -73,7 +74,9 @@ public static class WavReader
             }
             mono[i] = (float)(sum / channels);
         }
-        return srcRate == rate ? mono : Resample(mono, srcRate, rate);
+        var result = srcRate == rate ? mono : Resample(mono, srcRate, rate);
+        if (result.Length == 0) throw new InvalidDataException("WAV dosyası çok kısa");
+        return result;
     }
 
     private static float[] Resample(float[] x, int src, int dst)
