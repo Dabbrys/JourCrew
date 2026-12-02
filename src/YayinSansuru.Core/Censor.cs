@@ -86,3 +86,34 @@ public sealed class Censor
         return count;
     }
 }
+
+/// <summary>Ayarlardan <see cref="Censor"/> üretir; hatalı ayarda bip'e döner.</summary>
+public static class CensorFactory
+{
+    public static Censor Create(AppConfig cfg, Action<string> log)
+    {
+        var mode = cfg.CensorMode switch
+        {
+            "beep" => CensorMode.Beep,
+            "silence" => CensorMode.Silence,
+            "sound" => CensorMode.Sound,
+            _ => (CensorMode?)null,
+        };
+        float[]? sound = null;
+        if (mode is null)
+        {
+            log($"UYARI: Bilinmeyen sansür modu '{cfg.CensorMode}'. Bip kullanılacak.");
+            mode = CensorMode.Beep;
+        }
+        else if (mode == CensorMode.Sound)
+        {
+            try { sound = WavReader.Load(cfg.CensorSound, cfg.SampleRate); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                log($"UYARI: Sansür ses dosyası okunamadı ({e.Message}). Bip kullanılacak.");
+                mode = CensorMode.Beep;
+            }
+        }
+        return new Censor(cfg.SampleRate, cfg.PadMs, cfg.BeepHz, (float)cfg.BeepVolume, mode: mode.Value, sound: sound);
+    }
+}
