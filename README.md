@@ -94,8 +94,8 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 ## Sorun giderme
 
 - **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` uyarısı**: Kelime (ya da başı) yayına çıktıktan sonra yakalandı. Gecikmeyi **Kayıt**'ta yazan önerilen değere çıkarın veya daha hızlı Whisper modeli seçin.
-- **Kelime yakalanmıyor**: **Kayıt** sekmesine bakın; Whisper kelimeyi farklı yazıyor olabilir (ör. "sikti" / "siktir"). O yazılışı ya da kökünü (`*` ile) listeye ekleyin. Net ve normal hızda konuşmak isabeti artırır.
-- **Whisper ekran kartında başlamıyor** (Kayıt'ta "işlemcide çalışıyor" uyarısı): Ekran kartı sürücüsünü güncelleyin. İşlemcide çalışırken **Hızlı** model ve 3000 ms gecikme kullanın.
+- **Kelime yakalanmıyor**: **Sansür → Duyulan konuşmayı Kayıt'a yaz**'ı açıp Başlat'a basın. Kayıt'ta `Duyulan: ...` satırları Whisper'ın ne duyduğunu gösterir (listede olanlar `[köşeli]`). Kelime farklı yazılıyorsa o yazılışı ya da kökünü (`*` ile) listeye ekleyin. Net ve normal hızda konuşmak isabeti artırır.
+- **Whisper ekran kartında başlamıyor** (Kayıt'ta "işlemcide çalışıyor" uyarısı): Altındaki `tanı:` satırları nedenini gösterir (`devices = 1`: ekran kartı bulunamadı; `Couldn't load dependency`: dosya yüklenemedi). Ekran kartı sürücüsünü güncelleyin. İşlemcide çalışırken **Hızlı** model ve 3000 ms gecikme kullanın.
 - **Yanlış yere bip**: Çok kısa kökler (`a*` gibi) kullanmayın. Vosk'ta "Yalnızca listedeki kelimeleri ara" açıkken benzer sesli kelimeler yasaklı sanılabilir.
 - **Yayın Görüntüsü siyah**: Oyun penceresi kapandıysa **Görüntü** sekmesinde **Yenile**'ye basıp kaynağı yeniden seçin. Oyun tam ekran (exclusive) modundaysa kenarlıksız pencereye geçin.
 - **Live Studio Yayın Görüntüsü'nü siyah gösteriyor**: Pencere simge durumunda olabilir; geri açın. Sorun sürerse pencereyi ikinci monitöre ya da oyunun önüne alın.

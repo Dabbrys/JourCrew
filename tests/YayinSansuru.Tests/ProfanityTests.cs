@@ -44,6 +44,7 @@ public class ProfanityTests
         Assert.Equal("whisper", cfg.AsrEngine);
         Assert.Equal("small", cfg.WhisperModel);
         Assert.True(cfg.WhisperGpu);
+        Assert.False(cfg.LogTranscript);   // sorun giderme: varsayılan kapalı
         cfg.AsrEngine = "garip";
         cfg.WhisperModel = "dev";
         cfg.Clamp();

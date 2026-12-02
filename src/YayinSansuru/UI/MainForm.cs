@@ -61,6 +61,7 @@ public sealed class MainForm : Form
     private readonly NumericUpDown _pad = Num(0, 500, 20);
     private readonly CheckBox _grammar = new() { Text = "Vosk: yalnızca listedeki kelimeleri ara (önerilen)", AutoSize = true };
     private readonly ComboBox _engine = Combo();
+    private readonly CheckBox _logTranscript = new() { Text = "Duyulan konuşmayı Kayıt'a yaz (sorun giderme: kelime neden yakalanmadı?)", AutoSize = true };
     private readonly ComboBox _wModel = Combo();
     private readonly CheckBox _wGpu = new() { Text = "Ekran kartını kullan (NVIDIA, AMD, Intel; Vulkan)", AutoSize = true };
     private readonly Label _wModelLbl = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
@@ -224,6 +225,7 @@ public sealed class MainForm : Form
         Row(san, "Tanıma motoru", _engine);
         Row(san, "Whisper modeli", _wModel);
         Row(san, "", _wGpu);
+        Row(san, "", _logTranscript);
         Row(san, "", Flow(_wModelLbl, _wModelBtn, _wModelBar));
         Row(san, "", Hint("Whisper için gecikme (Ses sekmesi) en az 2000 ms, ekran kartı yoksa 3000 ms önerilir.\n" +
                           "Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi Kayıt sekmesine yazar."));
@@ -311,6 +313,7 @@ public sealed class MainForm : Form
         _engine.SelectedIndex = _cfg.AsrEngine == "vosk" ? 1 : 0;
         _wModel.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, _cfg.WhisperModel));
         _wGpu.Checked = _cfg.WhisperGpu;
+        _logTranscript.Checked = _cfg.LogTranscript;
         _panicKey.Text = _cfg.PanicHotkey;
         _autoStart.Checked = _cfg.AutoStart;
         _toTray.Checked = _cfg.CloseToTray;
@@ -342,6 +345,7 @@ public sealed class MainForm : Form
         c.AsrEngine = SelectedEngine;
         c.WhisperModel = SelectedWhisperModel;
         c.WhisperGpu = _wGpu.Checked;
+        c.LogTranscript = _logTranscript.Checked;
         c.PanicHotkey = _panicKey.Text.Trim();
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;
@@ -540,7 +544,7 @@ public sealed class MainForm : Form
     private void UpdateWhisperState()
     {
         bool whisper = SelectedEngine == "whisper";
-        _wModel.Enabled = _wGpu.Enabled = whisper;
+        _wModel.Enabled = _wGpu.Enabled = _logTranscript.Enabled = whisper;
         _grammar.Enabled = !whisper;
         bool ready = WhisperModels.IsDownloaded(_base, SelectedWhisperModel);
         _wModelLbl.Text = ready ? "Whisper modeli: hazır ✓" : "Whisper modeli: indirilmedi";

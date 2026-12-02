@@ -44,6 +44,9 @@ public sealed class AppConfig
     /// <summary>Whisper ekran kartında çalışsın (Vulkan: NVIDIA, AMD, Intel); kapalıysa işlemci.</summary>
     [JsonPropertyName("whisper_gpu")] public bool WhisperGpu { get; set; } = true;
 
+    /// <summary>Sorun giderme: Whisper'ın duyduğu her şeyi Kayıt sekmesine yaz.</summary>
+    [JsonPropertyName("log_transcript")] public bool LogTranscript { get; set; }
+
     public static readonly string[] WhisperModels = { "base", "small", "large-v3-turbo" };
 
     // --- Teknik ------------------------------------------------------------

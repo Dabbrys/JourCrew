@@ -114,7 +114,8 @@ public sealed class AudioEngine : IDisposable
         _spotter = _cfg.AsrEngine == "vosk"
             ? new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log)
             : new WhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _words,
-                                 _cfg.WhisperGpu, OnHit, _log, delayMs: _cfg.DelayMs);
+                                 _cfg.WhisperGpu, OnHit, _log, delayMs: _cfg.DelayMs,
+                                 logTranscript: _cfg.LogTranscript);
         _log($"Konuşma tanıma: {_spotter.Description}");
         if (_spotter is WhisperSpotter whisper)
             whisper.Extended += (s, e) => CensorRaw(s, e); // aynı küfrün genişleyen aralığı: bip sayma

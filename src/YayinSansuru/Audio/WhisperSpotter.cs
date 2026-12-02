@@ -40,6 +40,8 @@ public sealed class WhisperSpotter : ISpotter
     private double _procSum;
     private bool _speedReported;
     private readonly int _delayMs;
+    private readonly bool _logTranscript;
+    private string _lastTranscript = "";
 
     public event Action<string>? Failed;
     /// <summary>Daha önce bildirilen küfrün aralığı sonraki pencerelerde genişledi (ham saniye): yeni aralık da sansürlenmeli, bip sayılmamalı.</summary>
@@ -69,10 +71,12 @@ public sealed class WhisperSpotter : ISpotter
     private static bool? s_firstUseGpu;
 
     /// <param name="delayMs">Ayarlı ses/görüntü gecikmesi; ölçülen hıza yetmiyorsa uyarı verilir (0 = denetleme).</param>
+    /// <param name="logTranscript">Sorun giderme: duyulan her pencereyi (öncekinden farklıysa) kayda yaz.</param>
     public WhisperSpotter(string modelPath, WordList words, bool useGpu,
                           Action<string, double, double> onHit, Action<string> log,
-                          bool startThread = true, int delayMs = 0)
+                          bool startThread = true, int delayMs = 0, bool logTranscript = false)
     {
+        _logTranscript = logTranscript;
         _delayMs = delayMs;
         _words = words;
         _onHit = onHit;
@@ -95,7 +99,11 @@ public sealed class WhisperSpotter : ISpotter
         // Vulkan kütüphanesi ekran kartı bulamasa da yüklenir ve sessizce işlemciye düşer (CI'da
         // görüldü). Gerçek kullanımı whisper.cpp'nin "using Vulkan0 backend" satırından anla.
         var native = new System.Text.StringBuilder();
-        using var nativeLog = LogProvider.AddLogger((_, m) => { lock (native) native.Append(m); });
+        using var nativeLog = LogProvider.AddLogger((_, m) =>
+        {
+            if (string.IsNullOrEmpty(m)) return;
+            lock (native) native.Append(m.EndsWith('\n') ? m : m + "\n");
+        });
         _factory = WhisperFactory.FromPath(modelPath, options);
         int threads = Math.Clamp(Environment.ProcessorCount - 2, 2, 8); // oyuna en az 2 çekirdek bırak
         try
@@ -130,13 +138,30 @@ public sealed class WhisperSpotter : ISpotter
         Description = $"Whisper {Path.GetFileNameWithoutExtension(modelPath).Replace("ggml-", "")} " +
                       (OnGpu ? "(ekran kartı, Vulkan)" : $"(işlemci, {threads} çekirdek)");
         if (useGpu && !OnGpu)
-            log("UYARI: Whisper ekran kartında başlatılamadı (Vulkan yok veya sürücü eski); işlemcide çalışıyor. Gecikmeyi 3000 ms yapın.");
+        {
+            log("UYARI: Whisper ekran kartında başlatılamadı; işlemcide çalışıyor. Ekran kartı sürücüsünü güncelleyin; olmazsa gecikmeyi 3000 ms yapın.");
+            // Nedenini görebilmek için yükleyicinin ve Vulkan'ın ilgili mesajları:
+            foreach (var line in GpuDiagnostics(nativeText))
+                log("  tanı: " + line);
+        }
 
         if (startThread)
         {
             _thread = new Thread(Run) { IsBackground = true, Name = "whisper" };
             _thread.Start();
         }
+    }
+
+    /// <summary>Ekran kartı kullanılamadığında nedenini gösteren günlük satırları (en fazla 20).</summary>
+    internal static IEnumerable<string> GpuDiagnostics(string nativeLog)
+    {
+        string[] keys = { "vulkan", "gpu", "backend", "dependency", "device", "error", "fail", "load whisper library", "loaded whisper library" };
+        return nativeLog.Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith("whisper_model_load", StringComparison.Ordinal)
+                        && keys.Any(k => l.Contains(k, StringComparison.OrdinalIgnoreCase)))
+            .Distinct()
+            .Take(20);
     }
 
     /// <summary>DTW hizalama başları model dosyasının adına göre.</summary>
@@ -181,6 +206,14 @@ public sealed class WhisperSpotter : ISpotter
                 finally { Interlocked.Exchange(ref _procStartTicks, 0); }
                 ReportSpeed(sw.Elapsed.TotalSeconds);
                 double offset = start / (double)Rate;
+                if (_logTranscript)
+                {
+                    var text = string.Join(" ", words.Select(w => w.Text));
+                    if (text.Length > 0 && text != _lastTranscript)
+                        _log($"Duyulan ({offset:0.0}-{offset + win.Length / (double)Rate:0.0} sn): " +
+                             string.Join(" ", words.Select(w => _words.Matches(w.Text) ? $"[{w.Text}]" : w.Text)));
+                    _lastTranscript = text;
+                }
                 foreach (var w in words)
                 {
                     if (!_words.Matches(w.Text)) continue;
