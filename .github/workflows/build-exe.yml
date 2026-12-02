@@ -28,6 +28,15 @@ jobs:
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -o dist
 
+      - name: Whisper Windows'ta çalışıyor mu?
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin -OutFile ggml-base-q5_1.bin
+          $p = Start-Process dist\YayinSansuru.exe -ArgumentList "--whisper-selftest","$PWD\ggml-base-q5_1.bin","$PWD\tests\data\tr-ornek.wav" -Wait -PassThru
+          Get-Content dist\selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "Whisper self-test basarisiz (kod $($p.ExitCode))"; exit 1 }
+          Remove-Item dist\selftest.txt
+
       - name: Exe başlıyor mu?
         shell: pwsh
         run: |
@@ -37,13 +46,22 @@ jobs:
           Stop-Process -Id $p.Id -Force
           Write-Host "Exe 15 sn boyunca acik kaldi."
 
+      # Whisper'ın yerel dosyaları (runtimes/) tek exe'ye girmez: exe + runtimes birlikte dağıtılır.
+      - name: Zip
+        shell: pwsh
+        run: |
+          Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
+          Remove-Item dist\config.json, dist\yasakli_kelimeler.txt -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist\* -DestinationPath YayinSansuru.zip
+          Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
+
       - uses: actions/upload-artifact@v4
         with:
           name: YayinSansuru
-          path: dist/YayinSansuru.exe
+          path: dist/
 
       - name: Sürüm yayınla
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/YayinSansuru.exe
+          files: YayinSansuru.zip

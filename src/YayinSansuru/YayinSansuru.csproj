@@ -21,6 +21,18 @@
     <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.6.2" />
   </ItemGroup>
+  <!-- Whisper.net yerel dosyalarını exe'nin yanındaki runtimes/<tür>/win-x64 klasöründe arar;
+       tek exe'nin içine gömülürse bulamaz. Bu yüzden runtimes/ dışarıda kalır; win-x64 dışındakiler (Linux, ARM, 32 bit) atılır. -->
+  <Target Name="WhisperRuntimesOutsideBundle" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').StartsWith('runtimes/')) and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Contains('win-x64'))" />
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
+                             Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').StartsWith('runtimes/'))">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <ProjectReference Include="..\YayinSansuru.Core\YayinSansuru.Core.csproj" />
   </ItemGroup>

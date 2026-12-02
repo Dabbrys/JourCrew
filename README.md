@@ -4,48 +4,56 @@ TikTok LIVE Studio ile yayın yaparken mikrofonda yasaklı bir kelime söylediğ
 
 ## Nasıl çalışır?
 
-Bir kelimeyi yayına çıkmadan kapatmak için program onu önce duyup tanımalı. Bu yüzden ses **ve görüntü** yayına sabit bir gecikmeyle (varsayılan **1,5 sn**) gider:
+Bir kelimeyi yayına çıkmadan kapatmak için program onu önce duyup tanımalı. Bu yüzden ses **ve görüntü** yayına sabit bir gecikmeyle (Whisper ile önerilen **2 sn**) gider:
 
 ```
-Oyun penceresi ─> yakala ─> ekran kartında 1,5 sn bekletme ─> "Yayın Görüntüsü" penceresi ─> Live Studio: Pencere yakalama
-Mikrofon ──┬─> Konuşma tanıma (Vosk, internetsiz) ─> "yasaklı kelime!" ─┐
-           └─> 1,5 sn bekletme ─────────────────────> BİP ──────────────┤
-Oyun sesi ───> 1,5 sn bekletme ─────────────────────────────────────────┴─> CABLE Input ─> Live Studio: mikrofon = CABLE Output
+Oyun penceresi ─> yakala ─> ekran kartında 2 sn bekletme ─> "Yayın Görüntüsü" penceresi ─> Live Studio: Pencere yakalama
+Mikrofon ──┬─> Konuşma tanıma (Whisper, internetsiz) ─> "yasaklı kelime!" ─┐
+           └─> 2 sn bekletme ─────────────────────────> BİP ───────────────┤
+Oyun sesi ───> 2 sn bekletme ──────────────────────────────────────────────┴─> CABLE Input ─> Live Studio: mikrofon = CABLE Output
 ```
 
 - Görüntü kareleri **ekran kartında** bekletilir; işlemciye kopyalanmaz, oyunun FPS'i neredeyse etkilenmez.
-- Konuşma tanıma **işlemcide** çalışır, **AMD ve NVIDIA** kartlarda aynıdır. Ses internete gönderilmez.
+- Konuşma tanıma **Whisper** ile yapılır: sözlüğü sınırlı değildir, Türkçe küfürleri tanır. **Ekran kartında** (NVIDIA, AMD, Intel; Vulkan ile, ek kurulum gerekmez) çalışır; ekran kartı yoksa işlemcide. Ses internete gönderilmez.
 
 ## Gerekenler (ücretsiz)
 
 1. **Windows 10 (2004 veya üstü) ya da Windows 11**
 2. **VB-Audio Virtual Cable**: https://vb-audio.com/Cable/ (kurduktan sonra bilgisayarı yeniden başlatın)
 
-Başka hiçbir şey gerekmez: program tek bir `.exe` dosyasıdır (Python, .NET veya OBS kurulumu yok).
+Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı sürücünüz güncel olsun.
 
 ## Kurulum
 
-1. GitHub'da **Releases** bölümünden (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts**) `YayinSansuru.exe`'yi indirin. Kendi oluşturacağınız bir klasöre koyun, ör. `C:\YayinSansuru`.
+1. GitHub'da **Releases** bölümünden `YayinSansuru.zip`'i (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts → YayinSansuru**) indirin. Zip'in **tamamını** kendi oluşturacağınız bir klasöre açın, ör. `C:\YayinSansuru`. `runtimes` klasörü exe'nin yanında kalmalı (Whisper onu kullanır).
 2. `YayinSansuru.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
-3. **Genel** sekmesi → **Modeli indir** (bir kez, ~35 MB).
+3. **Sansür** sekmesi:
+   - **Tanıma motoru**: Whisper.
+   - **Whisper modeli**: Dengeli (~190 MB, önerilen). Güçlü ekran kartında En isabetli, ekran kartı yoksa Hızlı.
+   - **Ekran kartını kullan** açık.
+   - **Whisper modelini indir** (bir kez).
 4. **Ses** sekmesi:
    - **Mikrofon**: kendi mikrofonunuz.
    - **Oyun sesi**: oyunu duyduğunuz kulaklık/hoparlör.
    - **Çıkış**: **CABLE Input**.
-   - **Gecikme**: 1500 ms ile başlayın.
+   - **Gecikme**: Whisper ile **2000 ms** ile başlayın (ekran kartı yoksa 3000). Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi **Kayıt** sekmesine yazar; daha azsa uyarır.
 5. **Görüntü** sekmesi:
-   - **Kaynak**: oyun penceresi (listede yoksa oyunu açıp **Yenile**). Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi (1,5 sn) sonra yayına geçer, Durdur → Başlat gerekmez.
+   - **Kaynak**: oyun penceresi (listede yoksa oyunu açıp **Yenile**). Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi kadar sonra yayına geçer, Durdur → Başlat gerekmez.
    - **FPS**: 15–60 arası. Yayın için 30 genelde yeterli; 60 daha akıcı ama iki kat ekran kartı belleği ister. Tahmini bellek altında yazar.
    - **Çözünürlük**: 1080p (önerilen), 720p veya kaynak boyutu.
-6. **Yasaklı Kelimeler** sekmesine kelimelerinizi yazıp **Kaydet**:
+6. **Yasaklı Kelimeler** sekmesi: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyip **Kaydet**:
    ```
    kelime      <- yalnızca bu kelime
    kelime*     <- bu kökle başlayan her şey (kelimeler, kelimeyi, kelimeci...)
    ```
-   Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. **Model sözlüğünde kontrol et**, modelin tanıyamayacağı kelimeleri gösterir.
+   Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. Masum kelimelerle başlayan köklere dikkat: `göt*` "götür"ü, `am*` "ama"yı da yakalar; hazır liste bu yüzden onları tek tek yazar.
 7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. Algılanan kelimeler **Kayıt** sekmesinde kırmızı `[BİP]` satırları olarak görünür.
 
-Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Model `models` klasörüne iner.
+Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner.
+
+### Vosk (eski, hafif motor)
+
+**Sansür → Tanıma motoru → Vosk** seçilebilir (**Genel → Modeli indir**, ~35 MB). Çok hafiftir ama Türkçe modelinin sözlüğünde yaygın küfürlerin çoğu (orospu, piç, amına, sikerim, yarrak, ibne...) **yoktur**; bunları duysa da tanıyamaz. Yalnızca Whisper'ı kaldıramayan bilgisayarlar için.
 
 ### Oyun ayarı
 
@@ -85,13 +93,14 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 
 ## Sorun giderme
 
-- **`!! GEÇ KALINDI` uyarısı**: Kelime algılandı ama yayına çıkmıştı. Gecikmeyi artırın, ör. 2000.
-- **Kelime hiç yakalanmıyor**: **Model sözlüğünde kontrol et**'e basın; sözlükte olmayan kelimelerin farklı yazılışlarını veya köklerini (`*` ile) ekleyin.
-- **Yanlış yere bip**: "Yalnızca listedeki kelimeleri ara" açıkken benzer sesli kelimeler bazen yasaklı sanılabilir. Çok kısa kökler (`a*` gibi) kullanmayın.
+- **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` uyarısı**: Kelime (ya da başı) yayına çıktıktan sonra yakalandı. Gecikmeyi **Kayıt**'ta yazan önerilen değere çıkarın veya daha hızlı Whisper modeli seçin.
+- **Kelime yakalanmıyor**: **Kayıt** sekmesine bakın; Whisper kelimeyi farklı yazıyor olabilir (ör. "sikti" / "siktir"). O yazılışı ya da kökünü (`*` ile) listeye ekleyin. Net ve normal hızda konuşmak isabeti artırır.
+- **Whisper ekran kartında başlamıyor** (Kayıt'ta "işlemcide çalışıyor" uyarısı): Ekran kartı sürücüsünü güncelleyin. İşlemcide çalışırken **Hızlı** model ve 3000 ms gecikme kullanın.
+- **Yanlış yere bip**: Çok kısa kökler (`a*` gibi) kullanmayın. Vosk'ta "Yalnızca listedeki kelimeleri ara" açıkken benzer sesli kelimeler yasaklı sanılabilir.
 - **Yayın Görüntüsü siyah**: Oyun penceresi kapandıysa **Görüntü** sekmesinde **Yenile**'ye basıp kaynağı yeniden seçin. Oyun tam ekran (exclusive) modundaysa kenarlıksız pencereye geçin.
 - **Live Studio Yayın Görüntüsü'nü siyah gösteriyor**: Pencere simge durumunda olabilir; geri açın. Sorun sürerse pencereyi ikinci monitöre ya da oyunun önüne alın.
 - **Oyun sesi yok**: **Oyun sesi** ayarını oyunu duyduğunuz cihaza getirin. Program o cihazda çalan **her sesi** (Discord, müzik vb.) yayına alır.
-- **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün.
+- **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün; Whisper modelini **Hızlı** yapın.
 
 ## Geliştirme
 
@@ -102,7 +111,10 @@ dotnet test tests/YayinSansuru.Tests
 dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
 ```
 
-- `src/YayinSansuru.Core`: platformdan bağımsız mantık (gecikme tamponu, sansür, süzgeç, kelime listesi, ayarlar, kare zamanlaması). Linux'ta da test edilir.
-- `src/YayinSansuru`: Windows uygulaması (NAudio, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms).
+`dist` klasörü exe'yle birlikte `runtimes/` (Whisper'ın yerel dosyaları) içerir; ikisi birlikte dağıtılır.
 
-Her `main` ve `ccr-*` push'unda GitHub Actions Windows'ta testleri çalıştırıp exe derler; `v*` etiketi atılınca Releases'a koyar.
+- `src/YayinSansuru.Core`: platformdan bağımsız mantık (gecikme tamponu, sansür, süzgeç, kelime listesi, ayarlar, kare zamanlaması, Whisper kayan penceresi). Linux'ta da test edilir.
+- `src/YayinSansuru`: Windows uygulaması (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms).
+- `YayinSansuru.exe --whisper-selftest <model.bin> <ses.wav>`: Whisper'ın yüklendiğini ve sesi yazıya döktüğünü sınar (sonuç `selftest.txt`).
+
+Her `main` ve `ccr-*` push'unda GitHub Actions Windows'ta testleri çalıştırır, exe'yi derler, Whisper'ı `tests/data/tr-ornek.wav` ile sınar ve zip'i yükler; `v*` etiketi atılınca Releases'a koyar.
