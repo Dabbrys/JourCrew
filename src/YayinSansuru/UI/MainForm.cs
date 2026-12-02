@@ -196,7 +196,7 @@ public sealed class MainForm : Form
         Row(gor, "", _vram);
         Row(gor, "", Hint($"TikTok LIVE Studio: Kaynak ekle → Pencere yakalama → \"{DelayedVideo.WindowTitle}\".\n" +
                           "Oyunu \"kenarlıksız pencere\" modunda çalıştırın; tam ekran (exclusive) oyunlar yakalanamayabilir."));
-        _source.SelectedIndexChanged += (_, _) => UpdateMonitorWarning();
+        _source.SelectedIndexChanged += (_, _) => OnSourceChanged();
         _fps.ValueChanged += (_, _) => UpdateVram();
         _res.SelectedIndexChanged += (_, _) => UpdateVram();
         _delay.ValueChanged += (_, _) => UpdateVram();
@@ -376,7 +376,35 @@ public sealed class MainForm : Form
         if (!hasCable) Log("UYARI: VB-Audio Virtual Cable bulunamadı. Genel sekmesindeki bağlantıdan kurun.");
     }
 
+    private bool _loadingSources;
+
     private void LoadSources()
+    {
+        _loadingSources = true;
+        try { FillSources(); }
+        finally { _loadingSources = false; }
+    }
+
+    /// <summary>Yayın sürerken kaynak seçimi değişince hemen uygula (Durdur → Başlat gerekmez).</summary>
+    private void OnSourceChanged()
+    {
+        UpdateMonitorWarning();
+        if (_loadingSources || _video is not { Running: true } video || _source.SelectedIndex < 0) return;
+        var target = _sourceValues[_source.SelectedIndex];
+        if (target == _cfg.CaptureTarget) return;
+        try
+        {
+            video.ChangeSource(target);
+            _cfg.CaptureTarget = target;
+            _cfg.Save(_cfgPath);
+        }
+        catch (Exception e)
+        {
+            Log($"HATA: Kaynak değiştirilemedi, önceki kaynak sürüyor: {e.Message}");
+        }
+    }
+
+    private void FillSources()
     {
         string current = _source.SelectedIndex >= 0 ? _sourceValues[_source.SelectedIndex] : _cfg.CaptureTarget;
         _source.Items.Clear();

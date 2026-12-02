@@ -34,7 +34,7 @@ Başka hiçbir şey gerekmez: program tek bir `.exe` dosyasıdır (Python, .NET 
    - **Çıkış**: **CABLE Input**.
    - **Gecikme**: 1500 ms ile başlayın.
 5. **Görüntü** sekmesi:
-   - **Kaynak**: oyun penceresi (listede yoksa oyunu açıp **Yenile**).
+   - **Kaynak**: oyun penceresi (listede yoksa oyunu açıp **Yenile**). Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi (1,5 sn) sonra yayına geçer, Durdur → Başlat gerekmez.
    - **FPS**: 15–60 arası. Yayın için 30 genelde yeterli; 60 daha akıcı ama iki kat ekran kartı belleği ister. Tahmini bellek altında yazar.
    - **Çözünürlük**: 1080p (önerilen), 720p veya kaynak boyutu.
 6. **Yasaklı Kelimeler** sekmesine kelimelerinizi yazıp **Kaydet**:
@@ -88,7 +88,7 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 - **`!! GEÇ KALINDI` uyarısı**: Kelime algılandı ama yayına çıkmıştı. Gecikmeyi artırın, ör. 2000.
 - **Kelime hiç yakalanmıyor**: **Model sözlüğünde kontrol et**'e basın; sözlükte olmayan kelimelerin farklı yazılışlarını veya köklerini (`*` ile) ekleyin.
 - **Yanlış yere bip**: "Yalnızca listedeki kelimeleri ara" açıkken benzer sesli kelimeler bazen yasaklı sanılabilir. Çok kısa kökler (`a*` gibi) kullanmayın.
-- **Yayın Görüntüsü siyah**: Oyun penceresi kapandıysa Durdur → Başlat. Oyun tam ekran (exclusive) modundaysa kenarlıksız pencereye geçin.
+- **Yayın Görüntüsü siyah**: Oyun penceresi kapandıysa **Görüntü** sekmesinde **Yenile**'ye basıp kaynağı yeniden seçin. Oyun tam ekran (exclusive) modundaysa kenarlıksız pencereye geçin.
 - **Live Studio Yayın Görüntüsü'nü siyah gösteriyor**: Pencere simge durumunda olabilir; geri açın. Sorun sürerse pencereyi ikinci monitöre ya da oyunun önüne alın.
 - **Oyun sesi yok**: **Oyun sesi** ayarını oyunu duyduğunuz cihaza getirin. Program o cihazda çalan **her sesi** (Discord, müzik vb.) yayına alır.
 - **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün.

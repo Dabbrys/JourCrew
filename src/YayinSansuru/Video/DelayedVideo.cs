@@ -110,6 +110,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             CreateSwapChain(_window.Handle);
 
             _running = true;
+            _winrtDevice = D3D.ToWinRT(_device!);
             StartCapture();
             _renderThread = new Thread(RenderLoop) { IsBackground = true, Name = "video-render", Priority = ThreadPriority.AboveNormal };
             _renderThread.Start();
@@ -193,18 +194,44 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         factory.MakeWindowAssociation(hwnd, WindowAssociationFlags.IgnoreAll);
     }
 
+    /// <summary>
+    /// Yayın sürerken kaynağı değiştirir (arayüz iş parçacığından). Halka, pencere ve gecikme
+    /// aynı kalır: yayında eski kaynak gecikme süresi kadar daha görünür, sonra yenisi gelir;
+    /// ses ile senkron bozulmaz. Yeni kaynak bulunamazsa eskisi sürer ve istisna fırlatılır.
+    /// </summary>
+    public void ChangeSource(string target)
+    {
+        if (!_running) throw new InvalidOperationException("Görüntü çalışmıyor.");
+        var item = CreateItem(target); // bulunamazsa eski kaynak sürer
+        StopCapture();
+        _item = item;
+        _sourceClosedAt = -1;
+        StartCapture();
+        _log($"Görüntü kaynağı değişti: {item.DisplayName}");
+    }
+
+    private void StopCapture()
+    {
+        var (session, pool) = (_session, _pool);
+        _session = null;
+        _pool = null;
+        try { session?.Dispose(); } catch { }
+        try { pool?.Dispose(); } catch { }
+    }
+
     private void StartCapture()
     {
-        _winrtDevice = D3D.ToWinRT(_device!);
-        _poolSize = _item!.Size;
-        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _poolSize);
+        var item = _item!;
+        _poolSize = item.Size;
+        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _poolSize);
         _pool.FrameArrived += OnFrame;
-        _item.Closed += (_, _) =>
+        item.Closed += (_, _) =>
         {
+            if (!ReferenceEquals(item, _item)) return; // değiştirilmiş eski kaynak
             _sourceClosedAt = Stopwatch.GetTimestamp();
-            _log("UYARI: Yakalanan pencere kapandı. Yeni kaynak için Durdur → Başlat yapın.");
+            _log("UYARI: Yakalanan pencere kapandı. Görüntü sekmesinden yeni kaynak seçin.");
         };
-        _session = _pool.CreateCaptureSession(_item);
+        _session = _pool.CreateCaptureSession(item);
         _session.IsCursorCaptureEnabled = _cfg.ShowCursor;
         if (ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired"))
         {
@@ -223,7 +250,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         try
         {
             using var frame = pool.TryGetNextFrame();
-            if (frame is null || !_running) return;
+            if (frame is null || !_running || !ReferenceEquals(pool, _pool)) return; // eski kaynağın son kareleri
             var size = frame.ContentSize;
             if (size.Width <= 0 || size.Height <= 0) return;
             if (size.Width != _poolSize.Width || size.Height != _poolSize.Height)
@@ -360,9 +387,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             return;
         }
         _renderThread = null;
-        try { _session?.Dispose(); } catch { }
-        try { _pool?.Dispose(); } catch { }
-        _session = null; _pool = null; _item = null;
+        StopCapture();
+        _item = null;
         try { _winrtDevice?.Dispose(); } catch { }
         _winrtDevice = null;
         lock (_gpu)
