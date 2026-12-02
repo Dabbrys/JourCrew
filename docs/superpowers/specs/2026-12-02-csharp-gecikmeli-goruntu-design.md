@@ -63,7 +63,7 @@ Python kodu silinir (git geçmişinde kalır). `config.json` ve `yasakli_kelimel
 
 - Kaynak: seçilen **oyun penceresi** (varsayılan) veya **ekranın tamamı**. Ekran seçilirse, sonsuz ayna oluşmaması için "Yayın Görüntüsü" penceresi başka bir monitörde olmalı. Arayüz bunu uyarır.
 - Gelen her kare GPU'da bir halkadaki dokuya kopyalanır (çözünürlük gerekirse GPU'da küçültülür). Çizim döngüsü `şimdi − gecikme`den önceki en yeni kareyi gösterir.
-- Ayarlar: FPS 30/60 (varsayılan 30), çözünürlük kaynak/1080p/720p (varsayılan 1080p), imleç göster/gizle.
+- Ayarlar: **FPS kullanıcı tarafından ayarlanabilir** (15–60 arası, varsayılan 30; kullanıcı isteği), çözünürlük kaynak/1080p/720p (varsayılan 1080p), imleç göster/gizle. FPS ve çözünürlük değişince arayüz tahmini ekran kartı belleğini hemen günceller.
 - Bellek: 1080p, 30 fps, 1,5 sn ≈ 45 doku ≈ 370 MB ekran kartı belleği. 60 fps'te iki katı. Arayüz tahmini gösterir.
 - Tam ekran (exclusive) oyunlar yakalanamayabilir. README "kenarlıksız pencere" önerir.
 
@@ -76,12 +76,14 @@ Python sürümüyle aynı davranış. Oyun sesi artık her zaman programdan geç
 - C# ile yeniden yazım, gecikmeli pencere yaklaşımı.
 - Yüz kamerası şimdilik yok.
 - Önceden konuşulan iyileştirmelerin hepsi dahil.
+- FPS ayarlanabilir olmalı.
+- Tasarım 2026-12-02'de onaylandı.
 
 ## Benim kararlarım (düzeltilebilir)
 
 - Arayüz WinForms (tepsi ve kısayol hazır geliyor, ek kütüphane yok).
 - Kütüphaneler: NAudio, Vosk, Vortice.Windows (hepsi MIT/Apache).
-- Varsayılanlar: 30 fps, 1080p, gecikme 1500 ms, panik tuşu F9.
+- Varsayılanlar: 30 fps (aralık 15–60), 1080p, gecikme 1500 ms, panik tuşu F9.
 - Exe, .NET dahil tek dosya (~70–90 MB). Kullanıcı ayrıca .NET kurmaz.
 - Sürüm etiketi kullanıcı kendi bilgisayarında denedikten sonra atılır.
 
