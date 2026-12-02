@@ -41,8 +41,30 @@ public class ShortcutTests
         var m = Matcher(("ctrlm", "Ctrl+M"), ("m", "M"));
         Assert.Equal(new[] { ("m", true) }, m.Update(new HashSet<uint> { M }));
         Assert.Equal(new[] { ("m", false) }, m.Update(new HashSet<uint>()));
-        Assert.Equal(new[] { ("ctrlm", true) }, m.Update(new HashSet<uint> { Ctrl, M }));
-        Assert.Empty(m.Update(new HashSet<uint> { Ctrl, Shift, M }) .Where(e => e.Pressed && e.Action == "m"));
+        Assert.Equal(new[] { ("ctrlm", true) }, m.Update(new HashSet<uint> { Ctrl, M }));  // özel olan önce
+        m.Update(new HashSet<uint>());
+        var only = Matcher(("ctrlm", "Ctrl+M"));
+        Assert.Empty(only.Update(new HashSet<uint> { M }));                                 // değiştiricili kısayol katı
+    }
+
+    [Fact]
+    public void HotkeyMatcher_PlainKeyWorksWhileGameModifierHeld()
+    {
+        // Oyuncu Shift'le koşarken / Ctrl'le eğilirken panik tuşu ve basılı-tut tuşları çalışmalı.
+        var m = Matcher(("hold_beep", "Mouse4"), ("mute", "F9"));
+        Assert.Equal(new[] { ("hold_beep", true) }, m.Update(new HashSet<uint> { Shift, Mouse4 }));
+        Assert.Equal(new[] { ("mute", true) }, m.Update(new HashSet<uint> { Shift, Ctrl, Mouse4, F9 }));
+    }
+
+    [Fact]
+    public void HotkeyMatcher_SuppressIgnoresKeysAlreadyDown()
+    {
+        // Kısayol atanırken basılan tuş, eski işlevini tetiklememeli; bırakılıp yeniden basılınca çalışır.
+        var m = Matcher(("start_stop", "F9"));
+        m.Suppress(new HashSet<uint> { F9 });
+        Assert.Empty(m.Update(new HashSet<uint> { F9 }));
+        Assert.Empty(m.Update(new HashSet<uint>()));
+        Assert.Equal(new[] { ("start_stop", true) }, m.Update(new HashSet<uint> { F9 }));
     }
 
     [Fact]

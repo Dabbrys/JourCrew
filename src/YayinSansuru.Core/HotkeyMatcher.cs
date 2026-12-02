@@ -2,14 +2,15 @@ namespace YayinSansuru.Core;
 
 /// <summary>
 /// Basılı tuş kümesinden kısayol basma/bırakma olaylarını üretir (tuş yoklaması için; tuşu
-/// oyundan çalmaz). Değiştiriciler tam eşleşmelidir: "Ctrl+M" atanmışken yalnız M tetiklemez,
-/// "M" atanmışken Ctrl+M tetiklemez. Basılı kalan kısayol bir kez "basıldı", tuş bırakılınca bir
+/// oyundan çalmaz). Değiştiricili kısayol tam eşleşmelidir ("Ctrl+M" atanmışken yalnız M tetiklemez);
+/// değiştiricisiz kısayol ise Shift/Ctrl/Alt basılıyken de çalışır (daha özel bir eşleşme yoksa). Basılı kalan kısayol bir kez "basıldı", tuş bırakılınca bir
 /// kez "bırakıldı" üretir.
 /// </summary>
 public sealed class HotkeyMatcher
 {
     private readonly List<(string Action, uint Mods, uint Vk)> _bindings = new();
     private readonly HashSet<string> _active = new();
+    private readonly HashSet<string> _suppressed = new(); // basıldı olayı verilmemiş: bırakılınca da olay yok
 
     /// <param name="bindings">(eylem, kısayol metni); boş veya geçersiz olanlar atlanır.</param>
     public HotkeyMatcher(IEnumerable<(string Action, string Key)> bindings)
@@ -43,16 +44,30 @@ public sealed class HotkeyMatcher
                 if (!keyDown)
                 {
                     _active.Remove(action);
-                    events.Add((action, false));
+                    if (!_suppressed.Remove(action)) events.Add((action, false));
                 }
             }
-            else if (keyDown && mods == bm)
+            else if (keyDown && (mods == bm || (bm == 0 && !HasExact(vk, mods))))
             {
                 _active.Add(action);
                 events.Add((action, true));
             }
         }
         return events;
+    }
+
+    // Değiştiricisiz kısayol, Shift/Ctrl/Alt basılıyken de çalışır (oyuncu koşarken/eğilirken panik
+    // tuşu çalışmalı); aynı tuşa o değiştiricilerle daha özel bir kısayol atanmışsa o öncelikli.
+    private bool HasExact(uint vk, uint mods) => _bindings.Any(b => b.Vk == vk && b.Mods == mods);
+
+    /// <summary>
+    /// Şu an basılı tuşlara bağlı kısayolları "zaten basılı" say: bırakılıp yeniden basılana kadar
+    /// tetiklenmesinler (ör. kısayol atanırken basılan tuş eski işlevini çalıştırmasın).
+    /// </summary>
+    public void Suppress(ISet<uint> down)
+    {
+        foreach (var (action, _, vk) in _bindings)
+            if (down.Contains(vk) && _active.Add(action)) _suppressed.Add(action);
     }
 
     /// <summary>Birden çok eyleme atanmış kısayollar (kanonik metinle).</summary>

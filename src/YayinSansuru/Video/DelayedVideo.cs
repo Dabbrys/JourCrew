@@ -50,6 +50,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
     private GraphicsCaptureItem? _item;
     private DesktopDuplication? _dupCap;
+    private string _currentTarget = "";
     private IntPtr _frameWaitable;
     private const int PoolBuffers = 3; // 2 tampon oyun hızlıyken kare kaçırabiliyor
     private Direct3D11CaptureFramePool? _pool;
@@ -91,9 +92,10 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     {
         if (!GraphicsCaptureSession.IsSupported())
             throw new InvalidOperationException("Bu Windows sürümü ekran yakalamayı desteklemiyor (Windows 10 2004 veya üstü gerekli).");
+        Source? src = null;
         try
         {
-            var src = Prepare(_cfg.CaptureTarget);
+            src = Prepare(_cfg.CaptureTarget);
             (_device, _ctx) = D3D.CreateDevice(src.Adapter); // oyun yakalama: monitörün ekran kartı
             src.Adapter?.Dispose();
             // Yakalama ve çizim iki ayrı iş parçacığında; Present de bağlamı kullanır.
@@ -116,11 +118,13 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             _running = true;
             _winrtDevice = D3D.ToWinRT(_device!);
             StartCapture(src);
+            _currentTarget = _cfg.CaptureTarget;
             _renderThread = new Thread(RenderLoop) { IsBackground = true, Name = "video-render", Priority = ThreadPriority.AboveNormal };
             _renderThread.Start();
         }
         catch
         {
+            if (_dupCap is null) src?.Output?.Dispose(); // oyun yakalama kurulmadıysa çıktı bize ait
             Stop();
             throw;
         }
@@ -135,10 +139,17 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         if (target.StartsWith("game:", StringComparison.Ordinal))
         {
             var name = target["game:".Length..];
-            var found = DesktopDuplication.Find(name)
-                        ?? throw new InvalidOperationException($"Oyun yakalama: ekran bulunamadı ({name}). Görüntü sekmesinde Yenile'ye basıp yeniden seçin.");
-            var r = found.Output.Description.DesktopCoordinates;
-            return new Source(null, found.Output, found.Adapter, r.Right - r.Left, r.Bottom - r.Top,
+            var found = DesktopDuplication.Find(name);
+            if (found is null)
+            {
+                // Aygıt adı değişmiş olabilir (ör. monitör takıldı/çıkarıldı): sıra numarasıyla da dene.
+                var names = CaptureTargets.Monitors().Select(m => m.Name).ToList();
+                int i = MonitorTarget.Resolve(names, name);
+                if (i >= 0) { name = names[i]; found = DesktopDuplication.Find(name); }
+            }
+            _ = found ?? throw new InvalidOperationException($"Oyun yakalama: ekran bulunamadı ({name}). Görüntü sekmesinde Yenile'ye basıp yeniden seçin.");
+            var r = found!.Value.Output.Description.DesktopCoordinates;
+            return new Source(null, found.Value.Output, found.Value.Adapter, r.Right - r.Left, r.Bottom - r.Top,
                               $"Oyun yakalama ({name.TrimStart('\\', '.')})");
         }
         var item = CreateItem(target);
@@ -243,7 +254,26 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         }
         StopCapture();
         _sourceClosedAt = -1;
-        StartCapture(src);
+        try
+        {
+            StartCapture(src);
+        }
+        catch (Exception e)
+        {
+            // Yeni kaynak kurulamadı (ör. başka program bu ekranı çoğaltıyor): eskisine dön.
+            try
+            {
+                var old = Prepare(_currentTarget);
+                if (old.Adapter is not null) old.Adapter.Dispose();
+                StartCapture(old);
+            }
+            catch (Exception e2)
+            {
+                _log($"HATA: Eski kaynağa da dönülemedi ({e2.Message}); görüntü donuk. Durdur → Başlat yapın.");
+            }
+            throw new InvalidOperationException(e.Message, e);
+        }
+        _currentTarget = target;
         _log($"Görüntü kaynağı değişti: {src.Name}");
     }
 
@@ -315,7 +345,6 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
     private void OnFrame(Direct3D11CaptureFramePool pool, object _)
     {
-        Mmcss.Join("Capture");
         try
         {
             using var frame = pool.TryGetNextFrame();
@@ -406,7 +435,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// </summary>
     private void RenderLoop()
     {
-        Mmcss.Join("Games");
+        var mmcss = Mmcss.Join("Games");
         timeBeginPeriod(1);
         try
         {
@@ -424,13 +453,14 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                 long delay = (long)((smooth.Next(audioMs) + _cfg.VideoOffsetMs) * freq / 1000);
                 bool closed = _sourceClosedAt >= 0 && now - _sourceClosedAt > delay;
                 var slot = closed ? null : _schedule!.SlotToShow(now, delay);
-                SharpGen.Runtime.Result hr;
                 lock (_gpu)
                 {
                     if (slot is int k) _ctx!.CopyResource(back, _slots[k]);
                     else _ctx!.ClearRenderTargetView(backRtv, new Color4(0, 0, 0, 1));
-                    hr = _swap.Present(1, PresentFlags.None);
                 }
+                // Kilit dışında: vsync beklerken yakalama iş parçacıkları bekletilmesin (cihaz çok iş
+                // parçacıklı korumalı; bağlam erişimi D3D tarafından sıralanır).
+                var hr = _swap.Present(1, PresentFlags.None);
                 if (hr.Failure)
                 {
                     string why = $"0x{hr.Code:X8}";
@@ -449,6 +479,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         finally
         {
             timeEndPeriod(1);
+            Mmcss.Leave(mmcss);
         }
     }
 
@@ -528,6 +559,30 @@ internal sealed class VideoWindow : Form
     /// Gizle: pencere bütün monitörlerin dışına taşınır ama açık kalır (küçültülen pencere
     /// yakalanamaz). Göster: gizlenmeden önceki konuma döner.
     /// </summary>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        base.OnHandleDestroyed(e);
+    }
+
+    /// <summary>Monitör eklenir/çıkarılırsa gizli pencere görünür alana düşebilir: yeniden dışarı taşı.</summary>
+    private void OnDisplayChanged(object? sender, EventArgs e)
+    {
+        if (!Hidden || IsDisposed) return;
+        BeginInvoke(() =>
+        {
+            var vs = SystemInformation.VirtualScreen;
+            var (x, y) = WindowPlacement.OffScreen(vs.Left, vs.Top, vs.Right, vs.Bottom, Width, Height);
+            Location = new Point(x, y);
+        });
+    }
+
     public void SetHidden(bool hidden)
     {
         if (hidden == Hidden) return;

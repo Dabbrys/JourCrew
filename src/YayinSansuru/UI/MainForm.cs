@@ -156,6 +156,8 @@ public sealed class MainForm : Form
         foreach (var w in warnings) Log(w);
 
         _timer.Tick += (_, _) => Poll();
+        // Atama beklerken oyuna geçilirse ilk oyun tuşu kısayol olarak kaydedilmesin.
+        Deactivate += (_, _) => _poller?.CancelCapture();
         _timer.Start();
         _ = Handle; // gizli açılışta da BeginInvoke çalışsın
         if (_cfg.AutoStart) BeginInvoke(StartAll);
@@ -306,7 +308,7 @@ public sealed class MainForm : Form
             var assign = new Button { Text = "Ata", AutoSize = true };
             var clear = new Button { Text = "Temizle", AutoSize = true };
             assign.Click += (_, _) => CaptureHotkey(box);
-            clear.Click += (_, _) => { box.Text = ""; box.Tag = ""; };
+            clear.Click += (_, _) => { _poller?.CancelCapture(); box.Text = ""; box.Tag = ""; };
             _hkBoxes[action] = box;
             Row(gen, label, Flow(box, assign, clear));
         }
@@ -526,13 +528,14 @@ public sealed class MainForm : Form
         catch (Exception e) { Log($"Pencereler okunamadı: {e.Message}"); }
 
         int idx = _sourceValues.IndexOf(current);
-        if (idx < 0 && current.StartsWith("monitor:", StringComparison.Ordinal))
+        foreach (var prefix in new[] { "monitor:", "game:" })
         {
+            if (idx >= 0 || !current.StartsWith(prefix, StringComparison.Ordinal)) continue;
             // Eski biçim ("monitor:0") veya ad değişmiş: aynı ekranı bul.
-            var names = _sourceValues.Where(v => v.StartsWith("monitor:", StringComparison.Ordinal))
-                                     .Select(v => v["monitor:".Length..]).ToList();
-            int m = MonitorTarget.Resolve(names, current["monitor:".Length..]);
-            if (m >= 0) idx = _sourceValues.IndexOf("monitor:" + names[m]);
+            var names = _sourceValues.Where(v => v.StartsWith(prefix, StringComparison.Ordinal))
+                                     .Select(v => v[prefix.Length..]).ToList();
+            int m = MonitorTarget.Resolve(names, current[prefix.Length..]);
+            if (m >= 0) idx = _sourceValues.IndexOf(prefix + names[m]);
         }
         if (idx < 0 && current.StartsWith("window:", StringComparison.Ordinal))
         {
@@ -830,14 +833,19 @@ public sealed class MainForm : Form
     private void CaptureHotkey(TextBox box)
     {
         if (_poller is null) return;
-        var before = box.Tag as string ?? "";
-        box.Text = "Tuşa basın… (Esc: iptal)";
-        _poller.Capture(key => TryUi(() =>
+        // Bekleyen atamanın iptali (eski değeri geri yükler) arayüz kuyruğuna girer; yeni atama ondan sonra başlasın.
+        _poller.CancelCapture();
+        TryUi(() =>
         {
-            var k = key ?? before;
-            box.Text = k;
-            box.Tag = k;
-        }));
+            var before = box.Tag as string ?? "";
+            box.Text = "Tuşa basın… (Esc: iptal, 10 sn)";
+            _poller.Capture(key => TryUi(() =>
+            {
+                var k = key ?? before;
+                box.Text = k;
+                box.Tag = k;
+            }));
+        });
     }
 
     private void OnHotkey(string action, bool pressed)

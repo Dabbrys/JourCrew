@@ -55,7 +55,12 @@ internal sealed class DesktopDuplication : IDisposable
         var r = output.Description.DesktopCoordinates;
         Width = r.Right - r.Left;
         Height = r.Bottom - r.Top;
-        Create(); // ilk kurulum hatası çağırana gitsin
+        try { Create(); } // ilk kurulum hatası çağırana gitsin (ör. başka program bu ekranı çoğaltıyor)
+        catch
+        {
+            _output.Dispose();
+            throw;
+        }
         _thread = new Thread(Run) { IsBackground = true, Name = "oyun-yakalama", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }
@@ -78,7 +83,13 @@ internal sealed class DesktopDuplication : IDisposable
 
     private void Run()
     {
-        Mmcss.Join("Capture");
+        var mmcss = Mmcss.Join("Capture");
+        try { Loop(); }
+        finally { Mmcss.Leave(mmcss); }
+    }
+
+    private void Loop()
+    {
         int failures = 0;
         while (!_stop)
         {
@@ -130,7 +141,8 @@ internal sealed class DesktopDuplication : IDisposable
     public void Dispose()
     {
         _stop = true;
-        _thread.Join(2000);
+        // İş parçacığı AcquireNextFrame içindeyken serbest bırakmak çökertir; bitmediyse bırakma.
+        if (!_thread.Join(2000)) return;
         _dup?.Dispose();
         _dup = null;
         _output.Dispose();
@@ -143,18 +155,26 @@ internal static class Mmcss
     [DllImport("avrt.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr AvSetMmThreadCharacteristicsW(string task, ref uint index);
 
-    [ThreadStatic] private static bool t_joined;
+    [DllImport("avrt.dll")]
+    private static extern bool AvRevertMmThreadCharacteristics(IntPtr handle);
 
-    /// <summary>Bu iş parçacığını MMCSS görevine katar ("Games", "Capture"); hata olursa yok sayar.</summary>
-    public static void Join(string task)
+    /// <summary>
+    /// Bu iş parçacığını MMCSS görevine katar ("Games", "Capture"). İş parçacığı biterken
+    /// <see cref="Leave"/> çağrılmalı; havuz iş parçacıklarında kullanılmamalı.
+    /// </summary>
+    public static IntPtr Join(string task)
     {
-        if (t_joined) return;
-        t_joined = true;
         try
         {
             uint index = 0;
-            AvSetMmThreadCharacteristicsW(task, ref index);
+            return AvSetMmThreadCharacteristicsW(task, ref index);
         }
-        catch { }
+        catch { return IntPtr.Zero; }
+    }
+
+    public static void Leave(IntPtr handle)
+    {
+        if (handle == IntPtr.Zero) return;
+        try { AvRevertMmThreadCharacteristics(handle); } catch { }
     }
 }
