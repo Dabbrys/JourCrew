@@ -20,12 +20,17 @@ public static class WhisperModels
 
     public static string PathFor(string baseDir, string model) => Path.Combine(baseDir, "models", "whisper", FileName(model));
 
-    public static bool IsDownloaded(string baseDir, string model) => File.Exists(PathFor(baseDir, model));
+    /// <summary>En küçük model ~60 MB; bundan küçük dosya yarım/bozuk sayılır.</summary>
+    public static bool IsDownloaded(string baseDir, string model)
+    {
+        var f = new FileInfo(PathFor(baseDir, model));
+        return f.Exists && f.Length > 20_000_000;
+    }
 
     public static async Task DownloadAsync(string baseDir, string model, IProgress<double> progress, CancellationToken ct)
     {
         var target = PathFor(baseDir, model);
-        if (File.Exists(target)) return;
+        if (IsDownloaded(baseDir, model)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var url = $"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{FileName(model)}";
         var part = target + ".part"; // yarım kalan indirme tam model sanılmasın
@@ -45,6 +50,8 @@ public static class WhisperModels
                 done += n;
                 if (total > 0) progress.Report((double)done / total);
             }
+            if (total > 0 && done != total)
+                throw new IOException($"İndirme yarım kaldı ({done / 1048576} / {total / 1048576} MB). Tekrar deneyin.");
         }
         File.Move(part, target, overwrite: true);
     }

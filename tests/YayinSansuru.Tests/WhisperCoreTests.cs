@@ -43,9 +43,39 @@ public class WhisperCoreTests
     }
 
     [Fact]
+    public void SlidingWindow_SilentWindowStillAdvancesProcessedEnd()
+    {
+        // Sessiz pencere atlansa da "işlendi" sayılmalı; yoksa sessizlik geride kalma sanılır.
+        var w = new SlidingWindow(Rate, 3);
+        w.Push(new float[3000]);
+        Assert.False(w.TryTake(400, out _, out _));
+        Assert.Equal(3000, w.LastTakenEnd);
+    }
+
+    [Fact]
+    public void SlidingWindow_QuietShortWordInSilenceIsNotSkipped()
+    {
+        // Kısık mikrofon: 3 sn'lik pencerede 0,5 sn'lik sessiz konuşulan kelime. Pencere ortalaması
+        // eşiğin altında kalır ama kelime atlanmamalı (küfür yayına çıkar).
+        var w = new SlidingWindow(Rate, 3);
+        var x = new float[3000];
+        for (int i = 1200; i < 1700; i++) x[i] = (i % 2 == 0) ? 0.015f : -0.015f;
+        w.Push(x);
+        Assert.True(w.TryTake(400, out _, out _));
+    }
+
+    [Fact]
+    public void SlidingWindow_NoiseFloorIsSilent()
+    {
+        var w = new SlidingWindow(Rate, 3);
+        w.Push(Enumerable.Range(0, 3000).Select(i => (i % 2 == 0) ? 0.003f : -0.003f).ToArray());
+        Assert.False(w.TryTake(400, out _, out _));
+    }
+
+    [Fact]
     public void SlidingWindow_SkipsSilentWindow()
     {
-        var w = new SlidingWindow(Rate, 3, silenceRms: 0.01);
+        var w = new SlidingWindow(Rate, 3);
         w.Push(new float[3000]);
         Assert.False(w.TryTake(400, out _, out _));    // sessiz: işlenmez
         w.Push(Tone(500));
@@ -109,20 +139,51 @@ public class WhisperCoreTests
     }
 
     [Fact]
-    public void HitDeduper_MergesOverlappingSameWord()
+    public void SafetyWatchdog_MutesWhenRecognitionFallsBehindAndRecovers()
     {
-        var d = new HitDeduper();
-        Assert.True(d.IsNew("siktir", 10.00, 10.40));
-        Assert.False(d.IsNew("siktir", 10.05, 10.42));  // sonraki pencere aynı kelime
-        Assert.False(d.IsNew("siktir", 10.10, 10.35));
-        Assert.True(d.IsNew("siktir", 12.00, 12.40));   // ayrı söyleyiş
+        // Gecikme 2 sn: tanıma 1,4 sn'den fazla geride kalırsa küfür yakalanamaz -> sustur.
+        var w = new SafetyWatchdog();
+        Assert.Equal(WatchdogAction.None, w.Update(backlogSec: 1.0, delaySec: 2.0));
+        Assert.Equal(WatchdogAction.Mute, w.Update(1.5, 2.0));
+        Assert.Equal(WatchdogAction.None, w.Update(1.2, 2.0));   // hâlâ susturulu, titreşmesin
+        Assert.Equal(WatchdogAction.Unmute, w.Update(0.6, 2.0)); // yarısının altına inince aç
+        Assert.Equal(WatchdogAction.None, w.Update(0.3, 2.0));
     }
 
     [Fact]
-    public void HitDeduper_DifferentWordsAreNew()
+    public void SafetyWatchdog_SilenceIsNotFallingBehind()
+    {
+        // Uzun sessizlikte backlog büyümez (sessiz pencereler de alınmış sayılır): susturma yok.
+        var w = new SafetyWatchdog();
+        for (int i = 0; i < 100; i++) Assert.Equal(WatchdogAction.None, w.Update(0.4, 2.0));
+    }
+
+    [Fact]
+    public void HitDeduper_MergesOverlappingSameWord()
     {
         var d = new HitDeduper();
-        Assert.True(d.IsNew("siktir", 10.0, 10.4));
-        Assert.True(d.IsNew("git", 10.4, 10.6));
+        Assert.Equal(HitKind.New, d.Check(10.00, 10.40).Kind);
+        var r = d.Check(10.05, 10.42);                   // sonraki pencere aynı kelime, biraz uzamış
+        Assert.Equal(HitKind.Grew, r.Kind);               // sansüre yeni aralık gitmeli, bip sayılmamalı
+        Assert.Equal((10.00, 10.42), (r.Start, r.End));
+        Assert.Equal(HitKind.Duplicate, d.Check(10.10, 10.35).Kind);
+        Assert.Equal(HitKind.New, d.Check(12.00, 12.40).Kind); // ayrı söyleyiş
+    }
+
+    [Fact]
+    public void HitDeduper_SameUtteranceDifferentSpellingIsOneHit()
+    {
+        // Aynı söyleyiş bir pencerede "siktin", sonrakinde "siktir" yazıldı: tek bip
+        var d = new HitDeduper();
+        Assert.Equal(HitKind.New, d.Check(10.0, 10.4).Kind);
+        Assert.Equal(HitKind.Duplicate, d.Check(10.0, 10.4).Kind);
+    }
+
+    [Fact]
+    public void HitDeduper_SeparateWordsAreNew()
+    {
+        var d = new HitDeduper();
+        Assert.Equal(HitKind.New, d.Check(10.0, 10.4).Kind);
+        Assert.Equal(HitKind.New, d.Check(11.0, 11.3).Kind);
     }
 }

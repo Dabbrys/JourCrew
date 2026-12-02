@@ -17,4 +17,7 @@ public interface ISpotter : IDisposable
 
     /// <summary>Kayda yazılacak kısa tanım, ör. "Whisper small (ekran kartı)".</summary>
     string Description { get; }
+
+    /// <summary>Motorun kelime zamanları kabaysa bip aralığına eklenecek ek pay (sn): önce, sonra.</summary>
+    (double Before, double After) ExtraPadSec => (0, 0);
 }

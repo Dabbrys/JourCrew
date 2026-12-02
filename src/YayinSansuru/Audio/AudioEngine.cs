@@ -1,6 +1,7 @@
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using YayinSansuru.Core;
+using YayinSansuru.Core.Whisper;
 
 namespace YayinSansuru.Audio;
 
@@ -31,7 +32,9 @@ public sealed class AudioEngine : IDisposable
     private LinearResampler? _micResampler, _gameResampler;
     private int _stopping;
     private readonly MuteGate _mute = new();
-    private long _lastBacklogWarn;
+    // Tanıma geride kalınca otomatik susturma (panik tuşundan ayrı; biri diğerini açmasın).
+    private readonly MuteGate _safety = new();
+    private readonly SafetyWatchdog _watchdog = new();
 
     public bool Running { get; private set; }
     /// <summary>
@@ -85,14 +88,22 @@ public sealed class AudioEngine : IDisposable
         _log($"Test: {_cfg.DelayMs} ms sonra yayında sansür sesi duyulmalı.");
     }
 
+    /// <summary>Motorun ham kelime zamanları (sn); motorun ek payı burada eklenir.</summary>
+    private (long A, long B) CensorRaw(double startS, double endS)
+    {
+        var pad = _spotter?.ExtraPadSec ?? (0, 0);
+        return _censor.AddSeconds(Math.Max(0, startS - pad.Before), endS + pad.After);
+    }
+
     private void OnHit(string word, double startS, double endS)
     {
-        var (a, b) = _censor.AddSeconds(startS, endS);
+        var (_, b) = CensorRaw(startS, endS);
         Beeps++;
         var msg = $"[BİP] {word}  ({startS:0.00}-{endS:0.00} sn)";
         long aired = _micFifo.HeadIndex;
+        long wordStart = (long)(startS * _rate); // paysız: yalnızca pay yayına çıktıysa uyarma
         if (b <= aired) msg += "  !! GEÇ KALINDI: kelime yayına çıktı, gecikmeyi artırın";
-        else if (a < aired) msg += "  !! KISMEN GEÇ: kelimenin başı yayına çıktı, gecikmeyi artırın";
+        else if (wordStart < aired) msg += "  !! KISMEN GEÇ: kelimenin başı yayına çıktı, gecikmeyi artırın";
         _log(msg);
     }
 
@@ -105,6 +116,8 @@ public sealed class AudioEngine : IDisposable
             : new WhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _words,
                                  _cfg.WhisperGpu, OnHit, _log, delayMs: _cfg.DelayMs);
         _log($"Konuşma tanıma: {_spotter.Description}");
+        if (_spotter is WhisperSpotter whisper)
+            whisper.Extended += (s, e) => CensorRaw(s, e); // aynı küfrün genişleyen aralığı: bip sayma
         _spotter.Failed += msg =>
         {
             // Sansür çalışmıyorsa sansürsüz ses gitmesin: mikrofonu sustur.
@@ -180,10 +193,18 @@ public sealed class AudioEngine : IDisposable
         // 48 kHz -> 16 kHz (alçak geçiren süzgeçle) -> konuşma tanıma
         _spotter?.Feed(_decimator.Process(mono));
         double backlog = _spotter?.BacklogSeconds ?? 0;
-        if (backlog > _cfg.DelayMs / 1000.0 * 0.7 && Environment.TickCount64 - _lastBacklogWarn > 10_000)
+        switch (_watchdog.Update(backlog, _cfg.DelayMs / 1000.0))
         {
-            _lastBacklogWarn = Environment.TickCount64;
-            _log($"UYARI: Konuşma tanıma {backlog:0.0} sn geride; işlemci yetişmiyor, kelimeler geç yakalanabilir. Gecikmeyi artırın veya oyun ayarlarını düşürün.");
+            case WatchdogAction.Mute:
+                // Çalınmakta olan yerden itibaren sessiz: yakalanamayacak küfür yayına çıkmasın.
+                _safety.Mute(_micFifo.HeadIndex);
+                _log($"HATA: Konuşma tanıma {backlog:0.0} sn geride kaldı; küfür zamanında yakalanamayacağı için mikrofon geçici olarak SUSTURULDU. " +
+                     "Sık oluyorsa gecikmeyi artırın veya daha hızlı Whisper modeli seçin.");
+                break;
+            case WatchdogAction.Unmute:
+                _safety.Unmute(_micFifo.HeadIndex + _micFifo.Size);
+                _log("Konuşma tanıma yetişti; mikrofon yeniden açıldı.");
+                break;
         }
     }
 
@@ -213,6 +234,7 @@ public sealed class AudioEngine : IDisposable
         int real = _micFifo.Pop(mic, out long start);
         _censor.Apply(mic, start, real);
         _mute.Apply(mic, start, real);
+        _safety.Apply(mic, start, real);
         float mg = (float)_cfg.MicVolume, gg = (float)_cfg.GameVolume;
         float[]? game = null;
         if (_cfg.GameAudio)

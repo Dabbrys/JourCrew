@@ -16,12 +16,20 @@ public sealed class SlidingWindow
     public int Rate { get; }
     public int WindowSamples => _ring.Length;
 
-    public SlidingWindow(int rate, double windowSec, double silenceRms = 0.005)
+    /// <param name="silenceRms">
+    /// Pencerenin en gürültülü 30 ms'lik diliminin RMS'i bunun altındaysa pencere sessizdir.
+    /// Bütün pencerenin ortalamasına bakılmaz: kısık mikrofonda 3 sn içindeki kısa bir küfür
+    /// ortalamayı eşiğin altında bırakıp atlanırdı.
+    /// </param>
+    public SlidingWindow(int rate, double windowSec, double silenceRms = 0.01)
     {
         Rate = rate;
         _ring = new float[Math.Max(1, (int)(rate * windowSec))];
         _silenceRms = silenceRms;
     }
+
+    /// <summary>Son alınan (işlenen veya sessiz diye atlanan) pencerenin bittiği örnek sırası.</summary>
+    public long LastTakenEnd { get { lock (_lock) return _lastTaken; } }
 
     /// <summary>Şimdiye kadar eklenen örnek sayısı (yakalama sırası).</summary>
     public long TotalSamples { get { lock (_lock) return _total; } }
@@ -57,8 +65,19 @@ public sealed class SlidingWindow
             for (int i = 0; i < len; i++) window[i] = _ring[(int)((startIndex + i) % _ring.Length)];
             _lastTaken = _total;
         }
-        double sum = 0;
-        foreach (var v in window) sum += v * (double)v;
-        return window.Length > 0 && Math.Sqrt(sum / window.Length) >= _silenceRms;
+        return window.Length > 0 && LoudestFrameRms(window, Math.Max(1, Rate * 30 / 1000)) >= _silenceRms;
+    }
+
+    private static double LoudestFrameRms(float[] x, int frame)
+    {
+        double best = 0;
+        for (int s = 0; s < x.Length; s += frame)
+        {
+            int n = Math.Min(frame, x.Length - s);
+            double sum = 0;
+            for (int i = s; i < s + n; i++) sum += x[i] * (double)x[i];
+            best = Math.Max(best, Math.Sqrt(sum / n));
+        }
+        return best;
     }
 }

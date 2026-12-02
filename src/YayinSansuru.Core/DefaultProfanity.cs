@@ -14,8 +14,12 @@ public static class DefaultProfanity
         // am-
         "amk", "amq", "aq", "mk", "amına*", "amını*", "amcık*", "amcik*",
         // sik- (sikke, siklet, sıkıntı yakalanmasın diye tek tek)
-        "siktir*", "sikti*", "sikerim*", "sikeyim*", "sikeceğim*", "siktiğim*", "siktiğimin*", "sikiyim*",
-        "sikik*", "sikiş*", "sikim*", "sikimi*", "sikime*", "sikimden*", "hassiktir*",
+        "sik", "siktir*", "sikti*", "siker*", "sikeyim*", "sikeceğim*", "sikec*", "sikic*", "siktiğim*",
+        "sikiyim*", "sikiyor*", "sikmiş*", "sikmek*", "sikik*", "sikiğ*", "sikiş*", "sikim*", "sikimi*",
+        "sikime*", "sikimden*", "hassiktir*",
+        "amın",
+        // Ünlüyle başlayan ekte k → ğ olur (yarrak → yarrağı); ğ'li kökler de yazılır.
+        "yarrağ*", "yarağ*", "dalyarağ*", "amcığ*", "taşağ*", "taşşağ*", "yavşağ*", "kaltağ*", "sürtüğ*",
         // göt- (götür yakalanmasın diye tek tek)
         "göt", "götü", "götün", "götüne", "götünü", "götünden", "götte", "götten",
         "götler*", "götveren*", "götlek*", "götoş*",

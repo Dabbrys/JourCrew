@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
+using Whisper.net.Logger;
 using YayinSansuru.Core;
 using YayinSansuru.Core.Whisper;
 
@@ -34,22 +35,38 @@ public sealed class WhisperSpotter : ISpotter
     private readonly Thread? _thread;
     private readonly long _stepSamples;
     private volatile bool _stop;
-    private long _lastWindowEnd;
-    private double _lastProcSec;
+    private long _procStartTicks; // 0 = şu an pencere işlenmiyor
     private int _windows;
     private double _procSum;
     private bool _speedReported;
     private readonly int _delayMs;
 
     public event Action<string>? Failed;
+    /// <summary>Daha önce bildirilen küfrün aralığı sonraki pencerelerde genişledi (ham saniye): yeni aralık da sansürlenmeli, bip sayılmamalı.</summary>
+    public event Action<double, double>? Extended;
     public string Description { get; }
+    /// <summary>whisper.cpp gerçekten ekran kartı arka ucunu kullanıyor mu (günlükteki "using Vulkan" satırına göre).</summary>
     public bool OnGpu { get; }
+    public (double Before, double After) ExtraPadSec => (ExtraPadBeforeSec, ExtraPadAfterSec);
 
     /// <summary>
-    /// Tespit gecikmesi: henüz işlenmemiş ses + son pencerenin işlem süresi.
+    /// Tespit gecikmesi: henüz alınmamış ses + şu an işlenen pencerenin geçen süresi.
+    /// Sessiz diye atlanan pencereler de alınmış sayılır (sessizlik geride kalma değildir).
     /// Gecikmeye yaklaşırsa kelimeler yayına çıkmadan yakalanamaz.
     /// </summary>
-    public double BacklogSeconds => (_window.TotalSamples - Interlocked.Read(ref _lastWindowEnd)) / (double)Rate + _lastProcSec;
+    public double BacklogSeconds
+    {
+        get
+        {
+            double unprocessed = (_window.TotalSamples - _window.LastTakenEnd) / (double)Rate;
+            long t0 = Interlocked.Read(ref _procStartTicks);
+            double inProgress = t0 == 0 ? 0 : (Stopwatch.GetTimestamp() - t0) / (double)Stopwatch.Frequency;
+            return unprocessed + inProgress;
+        }
+    }
+
+    /// <summary>İşlemdeki çalışma zamanı ilk yüklemede seçilir; ekran kartı ayarı sonradan değişirse uyarmak için.</summary>
+    private static bool? s_firstUseGpu;
 
     /// <param name="delayMs">Ayarlı ses/görüntü gecikmesi; ölçülen hıza yetmiyorsa uyarı verilir (0 = denetleme).</param>
     public WhisperSpotter(string modelPath, WordList words, bool useGpu,
@@ -67,14 +84,22 @@ public sealed class WhisperSpotter : ISpotter
         RuntimeOptions.RuntimeLibraryOrder = useGpu
             ? new List<RuntimeLibrary> { RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu }
             : new List<RuntimeLibrary> { RuntimeLibrary.Cpu };
+        if (s_firstUseGpu is bool first && first != useGpu)
+            log("UYARI: Ekran kartı ayarındaki değişiklik programı kapatıp açınca etkili olur.");
+        s_firstUseGpu ??= useGpu;
         var options = WhisperFactoryOptions.Default;
         options.UseGpu = useGpu;
         // Kelime zamanları DTW hizalamasıyla: Whisper'ın kendi token zamanları kısa pencerede bozuluyor.
         options.UseDtwTimeStamps = true;
         options.HeadsPreset = HeadsFor(modelPath);
+        // Vulkan kütüphanesi ekran kartı bulamasa da yüklenir ve sessizce işlemciye düşer (CI'da
+        // görüldü). Gerçek kullanımı whisper.cpp'nin "using Vulkan0 backend" satırından anla.
+        var native = new System.Text.StringBuilder();
+        using var nativeLog = LogProvider.AddLogger((_, m) => { lock (native) native.Append(m); });
         _factory = WhisperFactory.FromPath(modelPath, options);
-        OnGpu = RuntimeOptions.LoadedLibrary == RuntimeLibrary.Vulkan;
         int threads = Math.Clamp(Environment.ProcessorCount - 2, 2, 8); // oyuna en az 2 çekirdek bırak
+        try
+        {
         _processor = _factory.CreateBuilder()
             .WithLanguage("tr")
             .WithTokenTimestamps()
@@ -90,6 +115,16 @@ public sealed class WhisperSpotter : ISpotter
             .WithMaxTokensPerSegment(48)
             .WithThreads(threads)
             .Build();
+        }
+        catch
+        {
+            _factory.Dispose();
+            throw;
+        }
+        string nativeText;
+        lock (native) nativeText = native.ToString();
+        OnGpu = RuntimeOptions.LoadedLibrary == RuntimeLibrary.Vulkan &&
+                nativeText.Contains("using Vulkan", StringComparison.OrdinalIgnoreCase);
 
         _stepSamples = (long)(Rate * (OnGpu ? 0.4 : 0.5)); // işlemcide aralığı asıl işlem süresi belirler
         Description = $"Whisper {Path.GetFileNameWithoutExtension(modelPath).Replace("ggml-", "")} " +
@@ -140,17 +175,20 @@ public sealed class WhisperSpotter : ISpotter
                     continue;
                 }
                 var sw = Stopwatch.StartNew();
-                var words = Recognize(win);
-                _lastProcSec = sw.Elapsed.TotalSeconds;
-                Interlocked.Exchange(ref _lastWindowEnd, start + win.Length);
-                ReportSpeed(_lastProcSec);
+                Interlocked.Exchange(ref _procStartTicks, Stopwatch.GetTimestamp());
+                List<TimedWord> words;
+                try { words = Recognize(win); }
+                finally { Interlocked.Exchange(ref _procStartTicks, 0); }
+                ReportSpeed(sw.Elapsed.TotalSeconds);
                 double offset = start / (double)Rate;
                 foreach (var w in words)
                 {
                     if (!_words.Matches(w.Text)) continue;
                     double s = offset + w.Start, e = offset + w.End;
-                    if (!_dedup.IsNew(WordList.Normalize(w.Text), s, e)) continue;
-                    _onHit(w.Text, Math.Max(0, s - ExtraPadBeforeSec), e + ExtraPadAfterSec);
+                    var r = _dedup.Check(s, e);
+                    // Ham zamanlar gider; pay (ExtraPadSec) ve geç kalma denetimi AudioEngine'de.
+                    if (r.Kind == HitKind.New) _onHit(w.Text, s, e);
+                    else if (r.Kind == HitKind.Grew) Extended?.Invoke(r.Start, r.End);
                 }
             }
         }
@@ -163,10 +201,12 @@ public sealed class WhisperSpotter : ISpotter
     private void ReportSpeed(double sec)
     {
         if (_speedReported) return;
+        // İlk 2 pencere ısınmadır (Vulkan derlemesi vb.); ölçüme katılmaz.
+        if (++_windows <= 2) return;
         _procSum += sec;
-        if (++_windows < 5) return;
+        if (_windows < 7) return;
         _speedReported = true;
-        double avgMs = _procSum / _windows * 1000;
+        double avgMs = _procSum / (_windows - 2) * 1000;
         double stepMs = _stepSamples * 1000.0 / Rate;
         int rec = LatencyBudget.RecommendedDelayMs(stepMs, avgMs);
         _log($"Whisper pencere başına {avgMs:0} ms ({Description}). Önerilen en düşük gecikme: {rec} ms.");

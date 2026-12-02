@@ -551,7 +551,7 @@ public sealed class MainForm : Form
     private async Task DownloadWhisperModel()
     {
         var model = SelectedWhisperModel;
-        _wModelBtn.Enabled = _wModel.Enabled = false;
+        _wModelBtn.Enabled = _wModel.Enabled = _engine.Enabled = false;
         _wModelBar.Visible = true;
         try
         {
@@ -564,7 +564,7 @@ public sealed class MainForm : Form
                             "İndirme hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         _wModelBar.Visible = false;
-        _wModelBtn.Enabled = true;
+        _wModelBtn.Enabled = _engine.Enabled = true;
         UpdateWhisperState();
     }
 

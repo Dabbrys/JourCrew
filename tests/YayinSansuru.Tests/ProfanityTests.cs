@@ -11,6 +11,10 @@ public class ProfanityTests
     [InlineData("amınakoyayım")] [InlineData("amk")] [InlineData("siktir")] [InlineData("sikerim")]
     [InlineData("yarrak")] [InlineData("ibne")] [InlineData("pezevenk")] [InlineData("göt")]
     [InlineData("götveren")] [InlineData("Sikti")] [InlineData("şerefsiz")] [InlineData("kaltak")] [InlineData("Siktiğimin")]
+    [InlineData("yarrağı")] [InlineData("yarrağa")] [InlineData("amcığı")] [InlineData("taşağını")]
+    [InlineData("yavşağa")] [InlineData("kaltağın")] [InlineData("sürtüğe")] [InlineData("dalyarağı")]
+    [InlineData("sik")] [InlineData("amın")] [InlineData("sikerler")] [InlineData("sikicem")]
+    [InlineData("sikecem")] [InlineData("sikiyor")] [InlineData("sikmiş")] [InlineData("sikmek")]
     public void DefaultProfanity_MatchesCommonWords(string word) => Assert.True(Default().Matches(word), word);
 
     [Theory]
@@ -18,6 +22,7 @@ public class ProfanityTests
     [InlineData("ama")] [InlineData("ameliyat")] [InlineData("amir")] [InlineData("ananas")]
     [InlineData("pikap")] [InlineData("taşa")] [InlineData("yarar")] [InlineData("kahve")]
     [InlineData("malatya")] [InlineData("sıkıntı")] [InlineData("sürtünme")] [InlineData("gitar")]
+    [InlineData("sıkıcı")] [InlineData("amil")] [InlineData("sikkeler")]
     public void DefaultProfanity_DoesNotMatchInnocentWords(string word) => Assert.False(Default().Matches(word), word);
 
     [Fact]
