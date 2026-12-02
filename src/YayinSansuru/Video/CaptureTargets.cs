@@ -1,0 +1,62 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace YayinSansuru.Video;
+
+/// <summary>Yakalanabilecek pencereler ve monitörler.</summary>
+public static class CaptureTargets
+{
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+    private delegate bool MonitorEnumProc(IntPtr hmon, IntPtr hdc, IntPtr rect, IntPtr data);
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder sb, int max);
+    [DllImport("user32.dll")] private static extern int GetWindowTextLength(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc cb, IntPtr data);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
+    private const int GWL_EXSTYLE = -20;
+    private const long WS_EX_TOOLWINDOW = 0x80;
+    private const int DWMWA_CLOAKED = 14;
+    private const uint GA_ROOT = 2;
+
+    /// <summary>Görünür, başlıklı üst düzey pencereler (bu programınkiler hariç).</summary>
+    public static List<(string Title, IntPtr Hwnd)> Windows()
+    {
+        var list = new List<(string, IntPtr)>();
+        uint self = (uint)Environment.ProcessId;
+        EnumWindows((h, _) =>
+        {
+            if (!IsWindowVisible(h) || GetAncestor(h, GA_ROOT) != h) return true;
+            int len = GetWindowTextLength(h);
+            if (len == 0) return true;
+            if ((GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64() & WS_EX_TOOLWINDOW) != 0) return true;
+            if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out int cloaked, 4) == 0 && cloaked != 0) return true;
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid == self) return true;
+            var sb = new StringBuilder(len + 1);
+            GetWindowText(h, sb, sb.Capacity);
+            list.Add((sb.ToString(), h));
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    public static List<IntPtr> Monitors()
+    {
+        var list = new List<IntPtr>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, _, _, _) => { list.Add(m); return true; }, IntPtr.Zero);
+        return list;
+    }
+
+    public static int MonitorCount() => Monitors().Count;
+
+    /// <summary>"window:&lt;başlık parçası&gt;" → pencere; bulunamazsa <see cref="IntPtr.Zero"/>.</summary>
+    public static IntPtr FindWindow(string titlePart) =>
+        Windows().FirstOrDefault(w => w.Title.Contains(titlePart, StringComparison.OrdinalIgnoreCase)).Hwnd;
+}

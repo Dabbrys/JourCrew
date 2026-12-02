@@ -1,0 +1,397 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Vortice.D3DCompiler;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+using Vortice.Mathematics;
+using Windows.Foundation.Metadata;
+using Windows.Graphics.Capture;
+using Windows.Graphics.DirectX;
+using YayinSansuru.Core;
+
+namespace YayinSansuru.Video;
+
+/// <summary>
+/// Oyunu yakalar, kareleri ekran kartında <c>delay_ms + video_offset_ms</c> bekletir ve
+/// "Yayın Görüntüsü" penceresine çizer. TikTok LIVE Studio bu pencereyi
+/// "Pencere yakalama" ile alır. Kareler işlemciye hiç kopyalanmaz.
+/// </summary>
+public sealed class DelayedVideo : IDisposable
+{
+    public const string WindowTitle = "Yayın Görüntüsü";
+
+    private const string ShaderSource = @"
+Texture2D tex : register(t0);
+SamplerState smp : register(s0);
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+VSOut VS(uint id : SV_VertexID) {
+    VSOut o;
+    o.uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    return o;
+}
+float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }";
+
+    private readonly AppConfig _cfg;
+    private readonly Action<string> _log;
+    private readonly object _gpu = new(); // anlık bağlam (immediate context) iki iş parçacığından kullanılır
+
+    private ID3D11Device? _device;
+    private ID3D11DeviceContext? _ctx;
+    private ID3D11VertexShader? _vs;
+    private ID3D11PixelShader? _ps;
+    private ID3D11SamplerState? _sampler;
+    private ID3D11Texture2D[] _slots = Array.Empty<ID3D11Texture2D>();
+    private ID3D11RenderTargetView[] _slotRtvs = Array.Empty<ID3D11RenderTargetView>();
+    private ID3D11Texture2D? _staging;
+    private ID3D11ShaderResourceView? _stagingSrv;
+    private int _stagingW, _stagingH;
+
+    private GraphicsCaptureItem? _item;
+    private Direct3D11CaptureFramePool? _pool;
+    private GraphicsCaptureSession? _session;
+    private Windows.Graphics.SizeInt32 _poolSize;
+
+    private VideoWindow? _window;
+    private IDXGISwapChain1? _swap;
+    private Thread? _renderThread;
+    private volatile bool _running;
+    private FrameSchedule? _schedule;
+    private int _width, _height;
+    private long _sourceClosedAt = -1;
+    private int _framesThisSecond;
+    private long _fpsWindowStart;
+
+    public bool Running => _running;
+    /// <summary>Son bir saniyede halkaya alınan kare sayısı.</summary>
+    public double CapturedFps { get; private set; }
+
+    public DelayedVideo(AppConfig cfg, Action<string> log)
+    {
+        _cfg = cfg;
+        _log = log;
+    }
+
+    /// <summary>Arayüz iş parçacığından çağrılmalı (pencere oluşturur).</summary>
+    public void Start()
+    {
+        if (!GraphicsCaptureSession.IsSupported())
+            throw new InvalidOperationException("Bu Windows sürümü ekran yakalamayı desteklemiyor (Windows 10 2004 veya üstü gerekli).");
+        try
+        {
+            _item = CreateItem(_cfg.CaptureTarget);
+            (_device, _ctx) = D3D.CreateDevice();
+            CreatePipeline();
+
+            var src = _item.Size;
+            (_width, _height) = TargetSize(_cfg.VideoResolution, src.Width, src.Height);
+            int capacity = FrameSchedule.Capacity(_cfg.Fps, _cfg.DelayMs);
+            _schedule = new FrameSchedule(capacity, _cfg.Fps, Stopwatch.Frequency);
+            CreateSlots(capacity);
+            double mb = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, _cfg.DelayMs) / 1048576.0;
+            _log($"Görüntü: {_item.DisplayName} → {_width}x{_height}, {_cfg.Fps} fps, {capacity} kare (~{mb:0} MB ekran kartı belleği)");
+
+            _window = new VideoWindow(_width, _height, _cfg.VideoWindowX, _cfg.VideoWindowY, _log);
+            _window.Show();
+            CreateSwapChain(_window.Handle);
+
+            _running = true;
+            StartCapture();
+            _renderThread = new Thread(RenderLoop) { IsBackground = true, Name = "video-render", Priority = ThreadPriority.AboveNormal };
+            _renderThread.Start();
+        }
+        catch
+        {
+            Stop();
+            throw;
+        }
+    }
+
+    private static GraphicsCaptureItem CreateItem(string target)
+    {
+        if (target.StartsWith("monitor:", StringComparison.Ordinal) &&
+            int.TryParse(target["monitor:".Length..], out int idx))
+        {
+            var mons = CaptureTargets.Monitors();
+            if (idx < 0 || idx >= mons.Count) throw new InvalidOperationException($"Ekran bulunamadı: {idx + 1}");
+            return D3D.ItemForMonitor(mons[idx]);
+        }
+        if (target.StartsWith("window:", StringComparison.Ordinal))
+        {
+            var title = target["window:".Length..];
+            var hwnd = CaptureTargets.FindWindow(title);
+            if (hwnd == IntPtr.Zero)
+                throw new InvalidOperationException($"Pencere bulunamadı: '{title}'. Oyunu açıp Görüntü sekmesinde Yenile'ye basın.");
+            return D3D.ItemForWindow(hwnd);
+        }
+        throw new InvalidOperationException("Görüntü kaynağı seçilmedi. Görüntü sekmesinden oyun penceresini seçin.");
+    }
+
+    /// <summary>"source" = kaynak boyutu; "1080p"/"720p" = 16:9 tuval (kaynak sığdırılır).</summary>
+    internal static (int W, int H) TargetSize(string res, int srcW, int srcH) => res switch
+    {
+        "720p" => (1280, 720),
+        "source" => (Math.Max(2, srcW & ~1), Math.Max(2, srcH & ~1)),
+        _ => (1920, 1080),
+    };
+
+    private void CreatePipeline()
+    {
+        var vsCode = Compiler.Compile(ShaderSource, "VS", "video.hlsl", "vs_4_0");
+        var psCode = Compiler.Compile(ShaderSource, "PS", "video.hlsl", "ps_4_0");
+        _vs = _device!.CreateVertexShader(vsCode.Span);
+        _ps = _device.CreatePixelShader(psCode.Span);
+        _sampler = _device.CreateSamplerState(SamplerDescription.LinearClamp);
+    }
+
+    private void CreateSlots(int capacity)
+    {
+        var desc = new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)_width, (uint)_height, 1, 1,
+                                            BindFlags.RenderTarget | BindFlags.ShaderResource);
+        _slots = new ID3D11Texture2D[capacity];
+        _slotRtvs = new ID3D11RenderTargetView[capacity];
+        for (int i = 0; i < capacity; i++)
+        {
+            _slots[i] = _device!.CreateTexture2D(desc);
+            _slotRtvs[i] = _device.CreateRenderTargetView(_slots[i]);
+        }
+    }
+
+    private void CreateSwapChain(IntPtr hwnd)
+    {
+        using var dxgiDevice = _device!.QueryInterface<IDXGIDevice>();
+        using var adapter = dxgiDevice.GetAdapter();
+        using var factory = adapter.GetParent<IDXGIFactory2>();
+        var desc = new SwapChainDescription1
+        {
+            Width = (uint)_width,
+            Height = (uint)_height,
+            Format = Format.B8G8R8A8_UNorm,
+            BufferCount = 2,
+            BufferUsage = Usage.RenderTargetOutput,
+            SampleDescription = new SampleDescription(1, 0),
+            Scaling = Scaling.Stretch,
+            SwapEffect = SwapEffect.FlipDiscard,
+            AlphaMode = AlphaMode.Ignore,
+        };
+        _swap = factory.CreateSwapChainForHwnd(_device, hwnd, desc);
+        factory.MakeWindowAssociation(hwnd, WindowAssociationFlags.IgnoreAll);
+    }
+
+    private void StartCapture()
+    {
+        var winrtDevice = D3D.ToWinRT(_device!);
+        _poolSize = _item!.Size;
+        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _poolSize);
+        _pool.FrameArrived += OnFrame;
+        _item.Closed += (_, _) =>
+        {
+            _sourceClosedAt = Stopwatch.GetTimestamp();
+            _log("UYARI: Yakalanan pencere kapandı. Yeni kaynak için Durdur → Başlat yapın.");
+        };
+        _session = _pool.CreateCaptureSession(_item);
+        _session.IsCursorCaptureEnabled = _cfg.ShowCursor;
+        if (ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired"))
+        {
+            try
+            {
+                _ = GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless);
+                _session.IsBorderRequired = false;
+            }
+            catch { /* sarı kenarlık kalır; önemli değil */ }
+        }
+        _session.StartCapture();
+    }
+
+    private void OnFrame(Direct3D11CaptureFramePool pool, object _)
+    {
+        try
+        {
+            using var frame = pool.TryGetNextFrame();
+            if (frame is null || !_running) return;
+            var size = frame.ContentSize;
+            if (size.Width <= 0 || size.Height <= 0) return;
+            if (size.Width != _poolSize.Width || size.Height != _poolSize.Height)
+            {
+                // Pencere boyutu değişti: havuzu yeni boyutla yeniden kur, bu kareyi atla.
+                _poolSize = size;
+                pool.Recreate(D3D.ToWinRT(_device!), DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
+                return;
+            }
+            long ts = frame.SystemRelativeTime.Ticks * Stopwatch.Frequency / TimeSpan.TicksPerSecond;
+            var slot = _schedule!.BeginWrite(ts);
+            if (slot is not int k) return;
+            using (var src = D3D.TextureOf(frame.Surface))
+            {
+                lock (_gpu)
+                {
+                    if (!_running || _ctx is null) return; // Stop() bu arada kaynakları bıraktı
+                    DrawInto(src, size.Width, size.Height, k);
+                }
+            }
+            _schedule.EndWrite(k, ts);
+            CountFrame();
+        }
+        catch (Exception e)
+        {
+            _log($"HATA: Görüntü karesi işlenemedi: {e.Message}");
+        }
+    }
+
+    private void CountFrame()
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (_fpsWindowStart == 0) _fpsWindowStart = now;
+        _framesThisSecond++;
+        if (now - _fpsWindowStart >= Stopwatch.Frequency)
+        {
+            CapturedFps = _framesThisSecond * (double)Stopwatch.Frequency / (now - _fpsWindowStart);
+            _framesThisSecond = 0;
+            _fpsWindowStart = now;
+        }
+    }
+
+    /// <summary>Kaynak kareyi en-boy oranını koruyarak yuvaya ölçekler (kenarlar siyah).</summary>
+    private void DrawInto(ID3D11Texture2D src, int srcW, int srcH, int slot)
+    {
+        var ctx = _ctx!;
+        if (_staging is null || _stagingW != srcW || _stagingH != srcH)
+        {
+            _stagingSrv?.Dispose();
+            _staging?.Dispose();
+            _staging = _device!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)srcW, (uint)srcH, 1, 1, BindFlags.ShaderResource));
+            _stagingSrv = _device.CreateShaderResourceView(_staging);
+            (_stagingW, _stagingH) = (srcW, srcH);
+        }
+        ctx.CopySubresourceRegion(_staging, 0, 0, 0, 0, src, 0, new Box(0, 0, 0, srcW, srcH, 1));
+
+        double scale = Math.Min((double)_width / srcW, (double)_height / srcH);
+        float vw = (float)(srcW * scale), vh = (float)(srcH * scale);
+        ctx.ClearRenderTargetView(_slotRtvs[slot], new Color4(0, 0, 0, 1));
+        ctx.OMSetRenderTargets(_slotRtvs[slot]);
+        ctx.RSSetViewport(new Viewport((_width - vw) / 2, (_height - vh) / 2, vw, vh));
+        ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        ctx.VSSetShader(_vs);
+        ctx.PSSetShader(_ps);
+        ctx.PSSetShaderResource(0, _stagingSrv!);
+        ctx.PSSetSampler(0, _sampler);
+        ctx.Draw(3, 0);
+        ctx.PSSetShaderResource(0, null!);
+        ctx.OMSetRenderTargets((ID3D11RenderTargetView?)null!);
+    }
+
+    [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
+
+    private void RenderLoop()
+    {
+        timeBeginPeriod(1);
+        try
+        {
+            long freq = Stopwatch.Frequency;
+            long interval = freq / _cfg.Fps;
+            long delay = (long)(_cfg.DelayMs + _cfg.VideoOffsetMs) * freq / 1000;
+            long next = Stopwatch.GetTimestamp();
+            using var back = _swap!.GetBuffer<ID3D11Texture2D>(0);
+            using var backRtv = _device!.CreateRenderTargetView(back);
+            while (_running)
+            {
+                long now = Stopwatch.GetTimestamp();
+                bool closed = _sourceClosedAt >= 0 && now - _sourceClosedAt > delay;
+                var slot = closed ? null : _schedule!.SlotToShow(now, delay);
+                lock (_gpu)
+                {
+                    if (slot is int k) _ctx!.CopyResource(back, _slots[k]);
+                    else _ctx!.ClearRenderTargetView(backRtv, new Color4(0, 0, 0, 1));
+                }
+                _swap.Present(0, PresentFlags.None);
+
+                next += interval;
+                long wait = next - Stopwatch.GetTimestamp();
+                if (wait < -interval) next = Stopwatch.GetTimestamp(); // çok geride kaldıysak yakalama
+                else if (wait > 0) Thread.Sleep((int)(wait * 1000 / freq));
+            }
+        }
+        catch (Exception e)
+        {
+            if (_running) _log($"HATA: Görüntü çizimi durdu: {e.Message}");
+        }
+        finally
+        {
+            timeEndPeriod(1);
+        }
+    }
+
+    /// <summary>"Yayın Görüntüsü" penceresinin konumu (ayarlara kaydetmek için).</summary>
+    public Point? WindowLocation => _window is { IsDisposed: false } w ? w.Location : null;
+
+    public void Stop()
+    {
+        _running = false;
+        _renderThread?.Join(1000);
+        _renderThread = null;
+        try { _session?.Dispose(); } catch { }
+        try { _pool?.Dispose(); } catch { }
+        _session = null; _pool = null; _item = null;
+        lock (_gpu)
+        {
+            foreach (var r in _slotRtvs) r.Dispose();
+            foreach (var t in _slots) t.Dispose();
+            _slotRtvs = Array.Empty<ID3D11RenderTargetView>();
+            _slots = Array.Empty<ID3D11Texture2D>();
+            _stagingSrv?.Dispose(); _stagingSrv = null;
+            _staging?.Dispose(); _staging = null;
+            _swap?.Dispose(); _swap = null;
+            _sampler?.Dispose(); _vs?.Dispose(); _ps?.Dispose();
+            _sampler = null; _vs = null; _ps = null;
+            _ctx?.ClearState();
+            _ctx?.Dispose(); _ctx = null;
+            _device?.Dispose(); _device = null;
+        }
+        if (_window is { IsDisposed: false } w)
+        {
+            w.AllowClose = true;
+            w.Close();
+        }
+        _window = null;
+    }
+
+    public void Dispose() => Stop();
+}
+
+/// <summary>
+/// Live Studio'nun yakaladığı pencere. Simge durumuna küçültülemez (küçültülen pencere
+/// yakalanamaz) ve sansür çalışırken kapatılamaz.
+/// </summary>
+internal sealed class VideoWindow : Form
+{
+    private readonly Action<string> _log;
+    public bool AllowClose { get; set; }
+
+    public VideoWindow(int width, int height, int? x, int? y, Action<string> log)
+    {
+        _log = log;
+        Text = DelayedVideo.WindowTitle;
+        ClientSize = new System.Drawing.Size(width, height);
+        MinimizeBox = false;
+        BackColor = System.Drawing.Color.Black;
+        ShowInTaskbar = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+        if (x is int px && y is int py && Screen.AllScreens.Any(s => s.WorkingArea.Contains(px + 50, py + 50)))
+        {
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(px, py);
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!AllowClose && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            _log("Yayın Görüntüsü penceresi açık kalmalı. Kapatmak için ana pencerede Durdur'a basın.");
+        }
+        base.OnFormClosing(e);
+    }
+}
