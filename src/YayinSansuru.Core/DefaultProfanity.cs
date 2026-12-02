@@ -7,7 +7,7 @@ namespace YayinSansuru.Core;
 /// </summary>
 public static class DefaultProfanity
 {
-    public const string Header = "# Hazır Türkçe küfür listesi (Yayın Sansürü)";
+    public const string Header = "# Hazır Türkçe küfür listesi (Jour Censored)";
 
     public static IReadOnlyList<string> Entries { get; } = new[]
     {

@@ -6,10 +6,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>YayinSansuru</AssemblyName>
+    <AssemblyName>JourCensored</AssemblyName>
+    <Product>Jour Censored</Product>
+    <AssemblyTitle>Jour Censored</AssemblyTitle>
+    <Version>1.0.0</Version>
     <RootNamespace>YayinSansuru</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>2.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

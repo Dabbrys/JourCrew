@@ -16,7 +16,7 @@ static class Program
         using var mutex = new Mutex(true, "YayinSansuru-tek-kopya", out bool first);
         if (!first)
         {
-            MessageBox.Show("Yayın Sansürü zaten çalışıyor (sistem tepsisine bakın).", "Yayın Sansürü");
+            MessageBox.Show("Jour Censored zaten çalışıyor (sistem tepsisine bakın).", "Jour Censored");
             return 0;
         }
         ApplicationConfiguration.Initialize();

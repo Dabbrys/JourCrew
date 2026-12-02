@@ -1,4 +1,4 @@
-# claude — TikTok LIVE Küfür Sansürü (Windows)
+# Jour Censored — TikTok LIVE Küfür Sansürü (Windows)
 
 TikTok LIVE Studio ile yayın yaparken mikrofonda yasaklı bir kelime söylediğinizde onu **yayına çıkmadan bip sesiyle** kapatır. Oyun görüntüsü, oyun sesi ve sesiniz yayında **senkron** kalır. **OBS gerekmez.**
 
@@ -25,8 +25,8 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
 
 ## Kurulum
 
-1. GitHub'da **Releases** bölümünden `YayinSansuru.zip`'i (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts → YayinSansuru**) indirin. Zip'in **tamamını** kendi oluşturacağınız bir klasöre açın, ör. `C:\YayinSansuru`. `runtimes` klasörü exe'nin yanında kalmalı (Whisper onu kullanır).
-2. `YayinSansuru.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
+1. GitHub'da **Releases** bölümünden `JourCensored.zip`'i (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts → JourCensored**) indirin. Zip'in **tamamını** kendi oluşturacağınız bir klasöre açın, ör. `C:\YayinSansuru`. `runtimes` klasörü exe'nin yanında kalmalı (Whisper onu kullanır).
+2. `JourCensored.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
 3. **Sansür** sekmesi:
    - **Tanıma motoru**: Whisper.
    - **Whisper modeli** (küçükten büyüğe: hız azalır, isabet artar):
@@ -82,7 +82,7 @@ Pencere ekrana sığacak boyutta açılır. Live Studio pencereyi göründüğü
 ## Yayın sırası
 
 1. Oyunu açın.
-2. `YayinSansuru.exe` → **▶ Başlat**.
+2. `JourCensored.exe` → **▶ Başlat**.
 3. TikTok LIVE Studio'da yayını başlatın.
 
 ## Yayın sırasında
@@ -131,6 +131,6 @@ dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained -p:Publis
 
 - `src/YayinSansuru.Core`: platformdan bağımsız mantık (gecikme tamponu, sansür, süzgeç, kelime listesi, ayarlar, kare zamanlaması, Whisper kayan penceresi). Linux'ta da test edilir.
 - `src/YayinSansuru`: Windows uygulaması (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms).
-- `YayinSansuru.exe --whisper-selftest <model.bin> <ses.wav>`: Whisper'ın yüklendiğini ve sesi yazıya döktüğünü sınar (sonuç `selftest.txt`).
+- `JourCensored.exe --whisper-selftest <model.bin> <ses.wav>`: Whisper'ın yüklendiğini ve sesi yazıya döktüğünü sınar (sonuç `selftest.txt`).
 
 Her `main` ve `ccr-*` push'unda GitHub Actions Windows'ta testleri çalıştırır, exe'yi derler, Whisper'ı `tests/data/tr-ornek.wav` ile sınar ve zip'i yükler; `v*` etiketi atılınca Releases'a koyar.

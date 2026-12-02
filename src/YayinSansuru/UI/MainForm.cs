@@ -136,7 +136,7 @@ public sealed class MainForm : Form
         _cfg.ModelPath = Path.Combine(_base, "models", ModelDownloader.ModelName);
         if (!File.Exists(_cfg.WordsFile)) File.WriteAllText(_cfg.WordsFile, WordsTemplate);
 
-        Text = "Yayın Sansürü";
+        Text = "Jour Censored";
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
         ClientSize = new Size(800, 640);
         MinimumSize = new Size(700, 560);
@@ -692,7 +692,7 @@ public sealed class MainForm : Form
         if (quiet)
         {
             Log($"UYARI: {title}: {msg}");
-            _tray.ShowBalloonTip(3000, "Yayın Sansürü — " + title, msg, ToolTipIcon.Warning);
+            _tray.ShowBalloonTip(3000, "Jour Censored — " + title, msg, ToolTipIcon.Warning);
             return;
         }
         ShowNormal();
@@ -795,7 +795,7 @@ public sealed class MainForm : Form
         _hideBtn.Text = video.WindowHidden ? "Görüntüyü göster" : "Görüntüyü gizle";
         _status.Text = $"YAYINDA — gecikme {cfg.DelayMs} ms";
         _status.ForeColor = Color.Green;
-        _tray.Text = "Yayın Sansürü — YAYINDA";
+        _tray.Text = "Jour Censored — YAYINDA";
         Log("Çalışıyor. Live Studio'da Pencere yakalama → \"" + DelayedVideo.WindowTitle + "\" seçili olmalı.");
     }
 
@@ -829,7 +829,7 @@ public sealed class MainForm : Form
         _status.Text = "Durdu";
         _status.ForeColor = Color.Gray;
         _fpsLbl.Text = "";
-        _tray.Text = "Yayın Sansürü";
+        _tray.Text = "Jour Censored";
     }
 
     private void ToggleMute()
@@ -840,7 +840,7 @@ public sealed class MainForm : Form
         _muteBtn.BackColor = muted ? Color.FromArgb(0xf5, 0xb7, 0xb1) : SystemColors.Control;
         _status.Text = muted ? "SUSTURULDU" : $"YAYINDA — gecikme {_cfg.DelayMs} ms";
         _status.ForeColor = muted ? Color.FromArgb(0xc0, 0x39, 0x2b) : Color.Green;
-        if (!Visible) _tray.ShowBalloonTip(1500, "Yayın Sansürü", muted ? "Mikrofon susturuldu" : "Mikrofon açıldı", ToolTipIcon.Info);
+        if (!Visible) _tray.ShowBalloonTip(1500, "Jour Censored", muted ? "Mikrofon susturuldu" : "Mikrofon açıldı", ToolTipIcon.Info);
     }
 
     private string MuteText(bool muted) =>
@@ -930,7 +930,7 @@ public sealed class MainForm : Form
     private void SetupTray()
     {
         _tray.Icon = Icon;
-        _tray.Text = "Yayın Sansürü";
+        _tray.Text = "Jour Censored";
         _tray.Visible = true;
         var menu = new ContextMenuStrip();
         menu.Items.Add("Göster", null, (_, _) => ShowNormal());
@@ -977,7 +977,7 @@ public sealed class MainForm : Form
             if (!_trayHintShown)
             {
                 _trayHintShown = true;
-                _tray.ShowBalloonTip(3000, "Yayın Sansürü", "Program sistem tepsisinde çalışmaya devam ediyor. Çıkmak için simgeye sağ tıklayın.", ToolTipIcon.Info);
+                _tray.ShowBalloonTip(3000, "Jour Censored", "Program sistem tepsisinde çalışmaya devam ediyor. Çıkmak için simgeye sağ tıklayın.", ToolTipIcon.Info);
             }
             return;
         }

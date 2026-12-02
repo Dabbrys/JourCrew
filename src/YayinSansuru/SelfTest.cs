@@ -4,7 +4,7 @@ using YayinSansuru.Core;
 namespace YayinSansuru;
 
 /// <summary>
-/// <c>YayinSansuru.exe --whisper-selftest &lt;model&gt; &lt;wav&gt;</c>: Whisper çalışma zamanının bu
+/// <c>JourCensored.exe --whisper-selftest &lt;model&gt; &lt;wav&gt;</c>: Whisper çalışma zamanının bu
 /// bilgisayarda (ör. GitHub Actions'ta) yüklendiğini ve bir ses dosyasını yazıya döktüğünü doğrular.
 /// Sonuç exe'nin yanındaki <c>selftest.txt</c>'ye yazılır. Çıkış kodu: 0 = tamam, 1 = hata, 2 = metin yok.
 /// </summary>
