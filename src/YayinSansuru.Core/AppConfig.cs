@@ -70,6 +70,16 @@ public sealed class AppConfig
     // --- Genel -------------------------------------------------------------
     /// <summary>Mikrofonu anında sustur / aç.</summary>
     [JsonPropertyName("panic_hotkey")] public string PanicHotkey { get; set; } = "F9";
+    /// <summary>Basılı tutulduğu sürece mikrofon sessiz.</summary>
+    [JsonPropertyName("hotkey_hold_mute")] public string HotkeyHoldMute { get; set; } = "";
+    /// <summary>Basılı tutulduğu sürece söylenen bip'lenir (elle sansür).</summary>
+    [JsonPropertyName("hotkey_hold_beep")] public string HotkeyHoldBeep { get; set; } = "";
+    [JsonPropertyName("hotkey_start_stop")] public string HotkeyStartStop { get; set; } = "";
+    [JsonPropertyName("hotkey_test_beep")] public string HotkeyTestBeep { get; set; } = "";
+    /// <summary>Yayın Görüntüsü penceresini gizle / göster.</summary>
+    [JsonPropertyName("hotkey_toggle_window")] public string HotkeyToggleWindow { get; set; } = "";
+    /// <summary>Yayın Görüntüsü ekran dışına gizlenmiş mi (Başlat'ta uygulanır).</summary>
+    [JsonPropertyName("video_window_hidden")] public bool VideoWindowHidden { get; set; }
     /// <summary>Program açılınca sansürü başlat.</summary>
     [JsonPropertyName("auto_start")] public bool AutoStart { get; set; }
     /// <summary>Pencere kapatılınca sistem tepsisinde çalış.</summary>

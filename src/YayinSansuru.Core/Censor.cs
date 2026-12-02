@@ -43,6 +43,19 @@ public sealed class Censor
         return (a, b);
     }
 
+    /// <summary>Açık uçlu aralık başlat (ör. basılı tutunca bip): <see cref="Close"/> çağrılana kadar sürer.</summary>
+    public void Open(long a) => AddSamples(a, long.MaxValue);
+
+    /// <summary><see cref="Open"/> ile başlatılan aralığı <paramref name="b"/>'de bitir.</summary>
+    public void Close(long a, long b)
+    {
+        lock (_lock)
+        {
+            int i = _intervals.FindIndex(iv => iv.A == a && iv.B == long.MaxValue);
+            if (i >= 0) _intervals[i] = (a, Math.Max(a, b));
+        }
+    }
+
     public (long A, long B) AddSeconds(double startS, double endS) =>
         AddSamples(Math.Max(0, (long)(startS * Rate) - _pad), (long)(endS * Rate) + _pad);
 
@@ -76,7 +89,7 @@ public sealed class Censor
             foreach (var (a, b) in hits)
             {
                 // Kenarlarda kısa yumuşak geçiş: tık sesi olmasın.
-                double ramp = Math.Clamp(Math.Min(idx - a, b - idx) / (double)_fade, 0, 1);
+                double ramp = Math.Clamp(Math.Min(idx - a, (double)b - idx) / _fade, 0, 1);
                 if (ramp > m) m = ramp;
             }
             if (m <= 0) continue;
