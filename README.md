@@ -29,7 +29,12 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
 2. `YayinSansuru.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
 3. **Sansür** sekmesi:
    - **Tanıma motoru**: Whisper.
-   - **Whisper modeli**: Dengeli (~190 MB, önerilen). Güçlü ekran kartında En isabetli, ekran kartı yoksa Hızlı.
+   - **Whisper modeli** (küçükten büyüğe: hız azalır, isabet artar):
+     - En hızlı (~31 MB), Hızlı (~57 MB): ekran kartı yoksa.
+     - Dengeli (~181 MB).
+     - İyi (~514 MB), **Çok iyi (~547 MB; ekran kartıyla önerilen)**, Çok iyi yüksek hassasiyet (~834 MB).
+     - En isabetli (~1 GB; güçlü ekran kartı, yavaş).
+     Ekran kartında Whisper ayrıca tam bağlam, 4 sn pencere ve beam search kullanır (daha isabetli).
    - **Ekran kartını kullan** açık.
    - **Whisper modelini indir** (bir kez).
 4. **Ses** sekmesi:

@@ -22,7 +22,7 @@ public static class SelfTest
             using var sp = new WhisperSpotter(modelPath, words, useGpu: true, (_, _, _) => { }, Log, startThread: false);
             Log($"Motor: {sp.Description}");
             var all = new List<string>();
-            int win = (int)(ISpotter.Rate * WhisperSpotter.WindowSec), step = ISpotter.Rate;
+            int win = (int)(ISpotter.Rate * sp.WindowSeconds), step = ISpotter.Rate;
             for (int end = Math.Min(win, mono.Length); ; end = Math.Min(end + step, mono.Length))
             {
                 int start = Math.Max(0, end - win);

@@ -5,17 +5,25 @@ public static class WhisperModels
 {
     public static string FileName(string model) => model switch
     {
+        "tiny" => "ggml-tiny-q5_1.bin",
         "base" => "ggml-base-q5_1.bin",
+        "medium" => "ggml-medium-q5_0.bin",
         "large-v3-turbo" => "ggml-large-v3-turbo-q5_0.bin",
+        "large-v3-turbo-q8" => "ggml-large-v3-turbo-q8_0.bin",
+        "large-v3" => "ggml-large-v3-q5_0.bin",
         _ => "ggml-small-q5_1.bin",
     };
 
     /// <summary>Arayüzde gösterilen ad.</summary>
     public static string Label(string model) => model switch
     {
-        "base" => "Hızlı (~60 MB)",
-        "large-v3-turbo" => "En isabetli (~550 MB, güçlü ekran kartı)",
-        _ => "Dengeli (~190 MB, önerilen)",
+        "tiny" => "En hızlı (~31 MB; isabet düşük)",
+        "base" => "Hızlı (~57 MB; ekran kartı yoksa)",
+        "medium" => "İyi (~514 MB; ekran kartı)",
+        "large-v3-turbo" => "Çok iyi (~547 MB; ekran kartıyla önerilen)",
+        "large-v3-turbo-q8" => "Çok iyi, yüksek hassasiyet (~834 MB; ekran kartı)",
+        "large-v3" => "En isabetli (~1 GB; güçlü ekran kartı, yavaş)",
+        _ => "Dengeli (~181 MB)",
     };
 
     public static string PathFor(string baseDir, string model) => Path.Combine(baseDir, "models", "whisper", FileName(model));

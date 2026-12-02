@@ -18,7 +18,8 @@ namespace YayinSansuru.Audio;
 public sealed class WhisperSpotter : ISpotter
 {
     private const int Rate = ISpotter.Rate;
-    public const double WindowSec = 3.0;
+    /// <summary>İşlemcide pencere 3 sn (hız); ekran kartında 4 sn (daha çok bağlam, daha iyi isabet).</summary>
+    public const double CpuWindowSec = 3.0, GpuWindowSec = 4.0;
     /// <summary>
     /// DTW kelime zamanları gecikmeli gelir (ölçüm: başlangıç ~0,15 sn, bitiş ~0,5 sn geç).
     /// Kelimenin başı kaçmasın diye bip öne doğru genişletilir; bitiş zaten geç olduğu için az pay.
@@ -30,7 +31,7 @@ public sealed class WhisperSpotter : ISpotter
     private readonly Action<string> _log;
     private readonly WhisperFactory _factory;
     private WhisperProcessor _processor;
-    private readonly SlidingWindow _window = new(Rate, WindowSec);
+    private readonly SlidingWindow _window;
     private readonly HitDeduper _dedup = new();
     private readonly Thread? _thread;
     private readonly long _stepSamples;
@@ -49,6 +50,7 @@ public sealed class WhisperSpotter : ISpotter
     public string Description { get; }
     /// <summary>whisper.cpp gerçekten ekran kartı arka ucunu kullanıyor mu (günlükteki "using Vulkan" satırına göre).</summary>
     public bool OnGpu { get; }
+    public double WindowSeconds { get; }
     public (double Before, double After) ExtraPadSec => (ExtraPadBeforeSec, ExtraPadAfterSec);
 
     /// <summary>
@@ -109,16 +111,20 @@ public sealed class WhisperSpotter : ISpotter
         string nativeText;
         try
         {
-            _processor = BuildProcessor(beam: false, threads);
+            _processor = BuildProcessor(gpu: false, threads);
+            // whisper.cpp ekran kartını kurulumda değil İLK işlemde seçer ("whisper_backend_init_gpu:
+            // using Vulkan0 backend" o zaman yazılır). Önce 1 sn sessizlikle ısın, sonra bak.
+            WarmUp();
             lock (native) nativeText = native.ToString();
             OnGpu = RuntimeOptions.LoadedLibrary == RuntimeLibrary.Vulkan &&
                     nativeText.Contains("using Vulkan", StringComparison.OrdinalIgnoreCase);
             if (OnGpu)
             {
-                // Ekran kartında beam search: her pencere için 5 olası çözümü dener, en iyisini seçer.
-                // İşlemcide çok yavaş olduğu için yalnızca ekran kartında.
+                // Ekran kartında isabet ayarları: tam bağlam, 4 sn pencere, beam search (5 çözüm).
+                // İşlemcide çok yavaş oldukları için yalnızca ekran kartında.
                 _processor.Dispose();
-                _processor = BuildProcessor(beam: true, threads);
+                _processor = BuildProcessor(gpu: true, threads);
+                WarmUp();
             }
         }
         catch
@@ -128,6 +134,8 @@ public sealed class WhisperSpotter : ISpotter
         }
 
         _stepSamples = (long)(Rate * (OnGpu ? 0.4 : 0.5)); // işlemcide aralığı asıl işlem süresi belirler
+        WindowSeconds = OnGpu ? GpuWindowSec : CpuWindowSec;
+        _window = new SlidingWindow(Rate, WindowSeconds);
         Description = $"Whisper {Path.GetFileNameWithoutExtension(modelPath).Replace("ggml-", "")} " +
                       (OnGpu ? "(ekran kartı, Vulkan)" : $"(işlemci, {threads} çekirdek)");
         if (useGpu && !OnGpu)
@@ -145,14 +153,18 @@ public sealed class WhisperSpotter : ISpotter
         }
     }
 
-    private WhisperProcessor BuildProcessor(bool beam, int threads)
+    private void WarmUp()
+    {
+        foreach (var _ in _processor.ProcessAsync(new float[Rate]).ToBlockingEnumerable()) { }
+    }
+
+    private WhisperProcessor BuildProcessor(bool gpu, int threads)
     {
         var b = _factory.CreateBuilder()
             .WithLanguage("tr")
             .WithTokenTimestamps()
             .WithNoContext()
             .WithSingleSegment()
-            .WithAudioContextSize(256) // 3 sn pencere için yeterli; işlemi ~4 kat hızlandırır
             // Emin olamayınca sıcaklığı artırıp aynı pencereyi defalarca çözmesin: denemede tek
             // pencere 5 sn sürdü ve o arada söylenen küfür kaçtı. Gerçek zamanlıda tek geçiş.
             .WithTemperature(0f)
@@ -161,7 +173,8 @@ public sealed class WhisperSpotter : ISpotter
             // 3 sn konuşma için 48 token fazlasıyla yeter.
             .WithMaxTokensPerSegment(48)
             .WithThreads(threads);
-        if (beam) b = b.WithBeamSearchSamplingStrategy(o => o.WithBeamSize(5));
+        if (gpu) b = b.WithBeamSearchSamplingStrategy(o => o.WithBeamSize(5));
+        else b = b.WithAudioContextSize(256); // işlemcide ~4 kat hızlandırır ama isabeti biraz düşürür
         return b.Build();
     }
 
@@ -182,6 +195,8 @@ public sealed class WhisperSpotter : ISpotter
     {
         var name = Path.GetFileName(modelPath).ToLowerInvariant();
         if (name.Contains("large-v3-turbo")) return WhisperAlignmentHeadsPreset.LargeV3Turbo;
+        if (name.Contains("large-v3")) return WhisperAlignmentHeadsPreset.LargeV3;
+        if (name.Contains("medium")) return WhisperAlignmentHeadsPreset.Medium;
         if (name.Contains("small")) return WhisperAlignmentHeadsPreset.Small;
         if (name.Contains("base")) return WhisperAlignmentHeadsPreset.Base;
         if (name.Contains("tiny")) return WhisperAlignmentHeadsPreset.Tiny;

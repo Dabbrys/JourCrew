@@ -39,7 +39,7 @@ public sealed class AppConfig
 
     /// <summary>"whisper" (önerilen; sözlüğü sınırsız) veya "vosk" (hafif; küfürlerin çoğunu bilmez).</summary>
     [JsonPropertyName("asr_engine")] public string AsrEngine { get; set; } = "whisper";
-    /// <summary>"base" (hızlı), "small" (dengeli), "large-v3-turbo" (en isabetli).</summary>
+    /// <summary><see cref="WhisperModels"/>'dan biri; küçükten büyüğe hız azalır, isabet artar.</summary>
     [JsonPropertyName("whisper_model")] public string WhisperModel { get; set; } = "small";
     /// <summary>Whisper ekran kartında çalışsın (Vulkan: NVIDIA, AMD, Intel); kapalıysa işlemci.</summary>
     [JsonPropertyName("whisper_gpu")] public bool WhisperGpu { get; set; } = true;
@@ -47,7 +47,8 @@ public sealed class AppConfig
     /// <summary>Sorun giderme: Whisper'ın duyduğu her şeyi Kayıt sekmesine yaz.</summary>
     [JsonPropertyName("log_transcript")] public bool LogTranscript { get; set; }
 
-    public static readonly string[] WhisperModels = { "base", "small", "large-v3-turbo" };
+    public static readonly string[] WhisperModels =
+        { "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3-turbo-q8", "large-v3" };
 
     // --- Teknik ------------------------------------------------------------
     [JsonPropertyName("sample_rate")] public int SampleRate { get; set; } = 48000;
