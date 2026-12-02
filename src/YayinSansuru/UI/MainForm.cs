@@ -59,7 +59,13 @@ public sealed class MainForm : Form
     private readonly NumericUpDown _beepHz = Num(100, 8000, 100);
     private readonly TrackBar _beepVol = Track(100);
     private readonly NumericUpDown _pad = Num(0, 500, 20);
-    private readonly CheckBox _grammar = new() { Text = "Yalnızca listedeki kelimeleri ara (önerilen)", AutoSize = true };
+    private readonly CheckBox _grammar = new() { Text = "Vosk: yalnızca listedeki kelimeleri ara (önerilen)", AutoSize = true };
+    private readonly ComboBox _engine = Combo();
+    private readonly ComboBox _wModel = Combo();
+    private readonly CheckBox _wGpu = new() { Text = "Ekran kartını kullan (NVIDIA, AMD, Intel; Vulkan)", AutoSize = true };
+    private readonly Label _wModelLbl = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
+    private readonly Button _wModelBtn = new() { Text = "Whisper modelini indir", AutoSize = true };
+    private readonly ProgressBar _wModelBar = new() { Width = 160, Visible = false, Maximum = 100 };
 
     // Kelimeler
     private readonly TextBox _words = new() { Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font("Consolas", 11) };
@@ -106,6 +112,7 @@ public sealed class MainForm : Form
         LoadSources();
         LoadWords();
         UpdateModelState();
+        UpdateWhisperState();
         UpdateVram();
         SetupTray();
         RegisterHotkey();
@@ -212,6 +219,17 @@ public sealed class MainForm : Form
             using var d = new OpenFileDialog { Filter = "WAV dosyası (*.wav)|*.wav", Title = "Sansür sesi seç" };
             if (d.ShowDialog(this) == DialogResult.OK) { _soundPath.Text = d.FileName; _censorMode.SelectedIndex = 2; }
         };
+        _engine.Items.AddRange(new object[] { "Whisper (önerilen; küfürleri tanır)", "Vosk (hafif; küfürlerin çoğunu bilmez)" });
+        _wModel.Items.AddRange(AppConfig.WhisperModels.Select(WhisperModels.Label).Cast<object>().ToArray());
+        Row(san, "Tanıma motoru", _engine);
+        Row(san, "Whisper modeli", _wModel);
+        Row(san, "", _wGpu);
+        Row(san, "", Flow(_wModelLbl, _wModelBtn, _wModelBar));
+        Row(san, "", Hint("Whisper için gecikme (Ses sekmesi) en az 2000 ms, ekran kartı yoksa 3000 ms önerilir.\n" +
+                          "Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi Kayıt sekmesine yazar."));
+        _engine.SelectedIndexChanged += (_, _) => UpdateWhisperState();
+        _wModel.SelectedIndexChanged += (_, _) => UpdateWhisperState();
+        _wModelBtn.Click += async (_, _) => await DownloadWhisperModel();
         Row(san, "Sansür sesi", _censorMode);
         Row(san, "Ses dosyası", Flow(_soundPath, browse));
         Row(san, "Bip tonu (Hz)", _beepHz);
@@ -229,10 +247,12 @@ public sealed class MainForm : Form
         kel.Controls.Add(_words, 0, 1);
         var saveW = new Button { Text = "Kaydet", AutoSize = true };
         var checkW = new Button { Text = "Model sözlüğünde kontrol et", AutoSize = true };
+        var addDefault = new Button { Text = "Hazır Türkçe küfür listesini ekle", AutoSize = true };
+        addDefault.Click += (_, _) => AddDefaultProfanity();
         saveW.Click += (_, _) => SaveWords();
         checkW.Click += (_, _) => CheckWords();
         _words.TextChanged += (_, _) => CountWords();
-        kel.Controls.Add(Flow(saveW, checkW, _wordsInfo), 0, 2);
+        kel.Controls.Add(Flow(saveW, addDefault, checkW, _wordsInfo), 0, 2);
         AddTab("Yasaklı Kelimeler", kel);
 
         // Kayıt
@@ -288,6 +308,9 @@ public sealed class MainForm : Form
         _beepVol.Value = (int)Math.Round(_cfg.BeepVolume * 100);
         _pad.Value = Clamp(_pad, _cfg.PadMs);
         _grammar.Checked = _cfg.GrammarMode;
+        _engine.SelectedIndex = _cfg.AsrEngine == "vosk" ? 1 : 0;
+        _wModel.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, _cfg.WhisperModel));
+        _wGpu.Checked = _cfg.WhisperGpu;
         _panicKey.Text = _cfg.PanicHotkey;
         _autoStart.Checked = _cfg.AutoStart;
         _toTray.Checked = _cfg.CloseToTray;
@@ -316,6 +339,9 @@ public sealed class MainForm : Form
         c.BeepVolume = _beepVol.Value / 100.0;
         c.PadMs = (double)_pad.Value;
         c.GrammarMode = _grammar.Checked;
+        c.AsrEngine = SelectedEngine;
+        c.WhisperModel = SelectedWhisperModel;
+        c.WhisperGpu = _wGpu.Checked;
         c.PanicHotkey = _panicKey.Text.Trim();
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;
@@ -487,6 +513,12 @@ public sealed class MainForm : Form
 
     private void CheckWords()
     {
+        if (SelectedEngine == "whisper")
+        {
+            MessageBox.Show(this, "Whisper'ın sözlüğü sınırlı değil; listedeki bütün kelimeler tanınabilir.\n\n" +
+                                  "Bu kontrol yalnızca Vosk motoru içindir.", "Kontrol");
+            return;
+        }
         SaveWords();
         var vocab = WordList.LoadModelVocab(_cfg.ModelPath);
         if (vocab is null)
@@ -501,12 +533,54 @@ public sealed class MainForm : Form
         MessageBox.Show(this, msg, "Kontrol");
     }
 
+    // ------------------------------------------------------------------ Whisper
+    private string SelectedEngine => _engine.SelectedIndex == 1 ? "vosk" : "whisper";
+    private string SelectedWhisperModel => AppConfig.WhisperModels[Math.Max(0, _wModel.SelectedIndex)];
+
+    private void UpdateWhisperState()
+    {
+        bool whisper = SelectedEngine == "whisper";
+        _wModel.Enabled = _wGpu.Enabled = whisper;
+        _grammar.Enabled = !whisper;
+        bool ready = WhisperModels.IsDownloaded(_base, SelectedWhisperModel);
+        _wModelLbl.Text = ready ? "Whisper modeli: hazır ✓" : "Whisper modeli: indirilmedi";
+        _wModelLbl.ForeColor = ready ? Color.Green : Color.FromArgb(0xc0, 0x39, 0x2b);
+        _wModelBtn.Visible = whisper && !ready;
+    }
+
+    private async Task DownloadWhisperModel()
+    {
+        var model = SelectedWhisperModel;
+        _wModelBtn.Enabled = _wModel.Enabled = false;
+        _wModelBar.Visible = true;
+        try
+        {
+            await WhisperModels.DownloadAsync(_base, model, new Progress<double>(p => _wModelBar.Value = (int)(p * 100)), CancellationToken.None);
+            Log($"Whisper modeli indirildi: {WhisperModels.FileName(model)}");
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show(this, $"{e.Message}\n\nİnternet bağlantınızı ve antivirüsünüzü kontrol edip tekrar deneyin.",
+                            "İndirme hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        _wModelBar.Visible = false;
+        _wModelBtn.Enabled = true;
+        UpdateWhisperState();
+    }
+
+    private void AddDefaultProfanity()
+    {
+        _words.Text = DefaultProfanity.MergeInto(_words.Text, out int added);
+        SaveWords();
+        _wordsInfo.Text = added > 0 ? $"{added} kelime eklendi — {_wordsInfo.Text}" : "Hazır listedeki kelimelerin hepsi zaten var.";
+    }
+
     // ------------------------------------------------------------------ model
     private bool ModelReady => ModelFiles.LooksValid(_cfg.ModelPath);
 
     private void UpdateModelState()
     {
-        _modelLbl.Text = ModelReady ? "Türkçe konuşma modeli: hazır ✓" : "Türkçe konuşma modeli: indirilmedi";
+        _modelLbl.Text = ModelReady ? "Vosk Türkçe modeli: hazır ✓" : "Vosk Türkçe modeli: indirilmedi (yalnızca Vosk motoru için)";
         _modelLbl.ForeColor = ModelReady ? Color.Green : Color.FromArgb(0xc0, 0x39, 0x2b);
         _modelBtn.Visible = !ModelReady;
     }
@@ -533,11 +607,18 @@ public sealed class MainForm : Form
     private void StartAll()
     {
         if (_audio is not null || _video is not null || _starting) return;
-        if (!ModelReady)
+        if (SelectedEngine == "whisper" && !WhisperModels.IsDownloaded(_base, SelectedWhisperModel))
+        {
+            ShowNormal();
+            _tabs.SelectedIndex = 2;
+            MessageBox.Show(this, "Önce Sansür sekmesinden Whisper modelini indirin.", "Model yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (SelectedEngine == "vosk" && !ModelReady)
         {
             ShowNormal();
             _tabs.SelectedIndex = _tabs.TabPages.Count - 1;
-            MessageBox.Show(this, "Önce Genel sekmesinden konuşma modelini indirin.", "Model yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Önce Genel sekmesinden Vosk konuşma modelini indirin.", "Model yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (!SaveSettings(showStatus: false)) return;
