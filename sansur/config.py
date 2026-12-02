@@ -8,19 +8,29 @@ from dataclasses import asdict, dataclass, fields
 
 @dataclass
 class Config:
-    # Gecikme: OBS'teki görüntü gecikmesiyle AYNI olmalı.
+    # Kelimenin tanınması için sesin bekletildiği süre.
+    # Tam senkron modunda OBS'teki görüntü gecikmesiyle AYNI olmalı.
     delay_ms: int = 1500
     # Cihaz adlarının bir parçası yeterli. Boş = Windows varsayılanı.
     mic_device: str = ""
     game_device: str = ""          # oyun sesinin çaldığı kulaklık/hoparlör
     output_device: str = "CABLE Input"
-    game_audio: bool = True        # oyun sesini de geciktirip karıştır
+    # False (Basit mod, OBS gerekmez): yalnızca mikrofon geciktirilir; oyun
+    #   görüntüsünü ve sesini TikTok LIVE Studio kendisi yakalar.
+    # True (Tam senkron, OBS ile): oyun sesi de geciktirilip karıştırılır.
+    game_audio: bool = False
     mic_volume: float = 1.0
     game_volume: float = 0.8
-    # Bip
+    # Sansür sesi: "beep" (bip), "silence" (sessizlik), "sound" (censor_sound WAV dosyası)
+    censor_mode: str = "beep"
+    censor_sound: str = ""
     beep_hz: float = 1000
-    beep_volume: float = 0.25
+    beep_volume: float = 0.25      # bip / ses dosyası seviyesi
     pad_ms: float = 80             # kelimenin öncesine/sonrasına eklenen pay
+    # Arayüz
+    panic_hotkey: str = "F9"       # mikrofonu anında sustur / aç
+    auto_start: bool = False       # program açılınca sansürü başlat
+    close_to_tray: bool = True     # pencere kapatılınca sistem tepsisinde çalış
     # Tanıma
     model_path: str = "models/vosk-model-small-tr-0.3"
     words_file: str = "yasakli_kelimeler.txt"

@@ -1,9 +1,9 @@
-"""Ses akışı: mikrofon + oyun sesi -> gecikme + sansür -> sanal kablo (VB-Cable).
+"""Ses akışı: mikrofon (+ isteğe bağlı oyun sesi) -> gecikme + sansür -> sanal kablo (VB-Cable).
 
     Mikrofon ──┬─> Vosk (kelime yakalama) ──> sansür aralıkları
                └─> gecikme tamponu ─> bip ─┐
     Oyun sesi ───> gecikme tamponu ────────┼─> karıştır ─> CABLE Input
-                                           │
+     (yalnızca tam senkron modunda)        │
     TikTok LIVE Studio mikrofon olarak "CABLE Output" seçer.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ import numpy as np
 from .asr import ASR_RATE, Spotter
 from .buffers import Censor, DelayFifo
 from .config import Config
+from .dsp import Decimator, load_wav
 from .words import WordList
 
 Log = Callable[[str], None]
@@ -89,16 +90,46 @@ class App:
         tol = int(self.rate * cfg.drift_tolerance_ms / 1000)
         self.mic_fifo = DelayFifo(1, target, tol)
         self.game_fifo = DelayFifo(2, target, tol)
-        self.censor = Censor(self.rate, cfg.pad_ms, cfg.beep_hz, cfg.beep_volume)
+        self.censor = self._make_censor(cfg, log)
+        self.decimator = Decimator(self.decim)
         self.words = WordList.from_file(cfg.words_file)
         if not len(self.words):
             raise ValueError("Yasaklı kelime listesi boş.")
         self.running = threading.Event()
         self.beeps = 0
         self.mic_level = 0.0
+        # Panik tuşu: mikrofon çıkışını tamamen kapatır. Ses geciktiği için
+        # basıldığı anda son ``delay_ms`` içinde söylenenler de yayına çıkmaz.
+        self.muted = False
         self.on_stopped: Callable[[], None] | None = None
         self._threads: list[threading.Thread] = []
         self.spotter: Spotter | None = None
+
+    @staticmethod
+    def _make_censor(cfg: Config, log: Log) -> Censor:
+        mode, sound = cfg.censor_mode, None
+        if mode == "sound":
+            try:
+                sound = load_wav(cfg.censor_sound, cfg.sample_rate)
+            except Exception as e:
+                log(f"UYARI: Sansür ses dosyası okunamadı ({e}). Bip kullanılacak.")
+                mode = "beep"
+        elif mode not in Censor.MODES:
+            log(f"UYARI: Bilinmeyen sansür modu {mode!r}. Bip kullanılacak.")
+            mode = "beep"
+        return Censor(cfg.sample_rate, cfg.pad_ms, cfg.beep_hz, cfg.beep_volume,
+                      mode=mode, sound=sound)
+
+    def toggle_mute(self) -> bool:
+        self.muted = not self.muted
+        self.log("Mikrofon SUSTURULDU (panik tuşu)" if self.muted else "Mikrofon açıldı")
+        return self.muted
+
+    def test_beep(self, seconds: float = 0.5) -> None:
+        """Şu an söylenen sesi sansürle: gecikme sonunda yayında sansür sesi duyulmalı."""
+        now = self.mic_fifo.head_index + self.mic_fifo.size
+        self.censor.add_samples(now, now + int(self.rate * seconds))
+        self.log(f"Test: {self.cfg.delay_ms} ms sonra yayında sansür sesi duyulmalı.")
 
     # --- Kelime algılandığında -------------------------------------------
     def _on_hit(self, word: str, start_s: float, end_s: float) -> None:
@@ -121,9 +152,8 @@ class App:
                 if len(mono):
                     self.mic_level = float(np.abs(mono).max())
                 self.mic_fifo.push(mono)
-                # 48 kHz -> 16 kHz (ortalama alarak) -> Vosk
-                n = len(mono) - len(mono) % self.decim
-                small = mono[:n].reshape(-1, self.decim).mean(axis=1)
+                # 48 kHz -> 16 kHz (alçak geçiren süzgeçle) -> Vosk
+                small = self.decimator.process(mono)
                 pcm = (np.clip(small, -1, 1) * 32767).astype("<i2").tobytes()
                 self.spotter.feed(pcm)
 
@@ -151,6 +181,8 @@ class App:
             while self.running.is_set():
                 mic, start, real = self.mic_fifo.pop(self.block)
                 self.censor.apply(mic, start, real)
+                if self.muted:
+                    mic[:] = 0
                 out = np.repeat(mic, 2, axis=1) * mic_gain
                 if self.cfg.game_audio:
                     game, _, _ = self.game_fifo.pop(self.block)
@@ -182,7 +214,8 @@ class App:
         self._thread(self._out_loop, sc)
         if self.cfg.game_audio:
             self._thread(self._game_loop, sc)
-        self.log(f"Çalışıyor. Gecikme: {self.cfg.delay_ms} ms.")
+        mode = "tam senkron (oyun sesi de gecikmeli)" if self.cfg.game_audio else "basit (yalnızca mikrofon)"
+        self.log(f"Çalışıyor. Gecikme: {self.cfg.delay_ms} ms, mod: {mode}.")
 
     def stop(self) -> None:
         if not self.running.is_set():

@@ -89,27 +89,49 @@ class DelayFifo:
 
 
 class Censor:
-    """Algılanan kelimelerin olduğu aralıkları bip sesiyle değiştirir.
+    """Algılanan kelimelerin olduğu aralıkları bip, sessizlik veya bir ses dosyasıyla değiştirir.
 
     Aralıklar mikrofonun yakalama sırasına (örnek indeksine) göre tutulur.
     """
 
+    MODES = ("beep", "silence", "sound")
+
     def __init__(self, rate: int, pad_ms: float = 80, beep_hz: float = 1000,
-                 beep_gain: float = 0.25, fade_ms: float = 5):
+                 beep_gain: float = 0.25, fade_ms: float = 5, mode: str = "beep",
+                 sound: np.ndarray | None = None):
+        """``mode``: "beep" (bip), "silence" (sessizlik) veya "sound" (``sound`` dizisi
+        döngüyle çalınır). ``beep_gain`` bip ve ses dosyasının seviyesidir."""
+        if mode not in self.MODES:
+            raise ValueError(f"Bilinmeyen sansür modu: {mode}")
+        if mode == "sound" and (sound is None or len(sound) == 0):
+            raise ValueError("Ses dosyası modu için ses verisi gerekli")
         self.rate = rate
         self.pad = int(rate * pad_ms / 1000)
         self.beep_hz = beep_hz
         self.beep_gain = beep_gain
+        self.mode = mode
+        self.sound = None if sound is None else np.asarray(sound, np.float32).reshape(-1)
         self.fade = max(1, int(rate * fade_ms / 1000))
         self._intervals: list[tuple[int, int]] = []
         self._lock = threading.Lock()
 
-    def add_seconds(self, start_s: float, end_s: float) -> tuple[int, int]:
-        a = max(0, int(start_s * self.rate) - self.pad)
-        b = int(end_s * self.rate) + self.pad
+    def add_samples(self, a: int, b: int) -> tuple[int, int]:
+        """Yakalama sırasına göre [a, b) aralığını sansürle."""
         with self._lock:
             self._intervals.append((a, b))
         return a, b
+
+    def add_seconds(self, start_s: float, end_s: float) -> tuple[int, int]:
+        a = max(0, int(start_s * self.rate) - self.pad)
+        b = int(end_s * self.rate) + self.pad
+        return self.add_samples(a, b)
+
+    def _replacement(self, idx: np.ndarray) -> np.ndarray:
+        if self.mode == "silence":
+            return np.zeros(len(idx), np.float32)
+        if self.mode == "sound":
+            return self.beep_gain * self.sound[idx % len(self.sound)]
+        return (self.beep_gain * np.sin(2 * np.pi * self.beep_hz * idx / self.rate)).astype(np.float32)
 
     def apply(self, block: np.ndarray, start: int, real: int) -> int:
         """``block[:real]`` üzerinde (yerinde) sansür uygula. Bip uygulanan örnek sayısını döndürür."""
@@ -130,8 +152,8 @@ class Censor:
             mask = np.maximum(mask, np.clip(ramp, 0.0, 1.0))
         if not mask.any():
             return 0
-        beep = (self.beep_gain * np.sin(2 * np.pi * self.beep_hz * idx / self.rate)).astype(np.float32)
+        repl = self._replacement(idx)
         seg = block[:real]
         m = mask[:, None]
-        seg[:] = seg * (1 - m) + beep[:, None] * m
+        seg[:] = seg * (1 - m) + repl[:, None] * m
         return int((mask > 0).sum())
