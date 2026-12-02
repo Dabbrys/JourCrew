@@ -24,7 +24,8 @@ public sealed class HotkeyMatcher
 
     /// <summary>Yoklanacak sanal tuşlar (atanmış tuşlar + değiştiriciler).</summary>
     public IReadOnlyCollection<uint> KeysToPoll =>
-        _bindings.Select(b => b.Vk).Concat(new[] { HotkeyParser.VkShift, HotkeyParser.VkControl, HotkeyParser.VkAlt })
+        _bindings.Select(b => b.Vk).Concat(new[] { HotkeyParser.VkShift, HotkeyParser.VkControl, HotkeyParser.VkAlt,
+                                                    HotkeyParser.VkLWin, HotkeyParser.VkRWin })
                  .Distinct().ToList();
 
     public static uint ModsOf(ISet<uint> down) =>
@@ -36,6 +37,7 @@ public sealed class HotkeyMatcher
     {
         var events = new List<(string, bool)>();
         uint mods = ModsOf(down);
+        bool win = down.Contains(HotkeyParser.VkLWin) || down.Contains(HotkeyParser.VkRWin);
         foreach (var (action, bm, vk) in _bindings)
         {
             bool keyDown = down.Contains(vk);
@@ -47,7 +49,7 @@ public sealed class HotkeyMatcher
                     if (!_suppressed.Remove(action)) events.Add((action, false));
                 }
             }
-            else if (keyDown && (mods == bm || (bm == 0 && !HasExact(vk, mods))))
+            else if (keyDown && !win && (mods == bm || (bm == 0 && !HasExact(vk, mods))))
             {
                 _active.Add(action);
                 events.Add((action, true));

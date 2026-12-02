@@ -26,6 +26,7 @@ public sealed class MainForm : Form
     private AudioEngine? _audio;
     private DelayedVideo? _video;
     private bool _starting;
+    private Task? _stopTask;
     private HotkeyPoller? _poller;
     private readonly Dictionary<string, TextBox> _hkBoxes = new();
 
@@ -367,7 +368,7 @@ public sealed class MainForm : Form
         foreach (var (action, _) in HotkeyActions)
         {
             var key = HotkeyOf(_cfg, action);
-            _hkBoxes[action].Text = key;
+            _hkBoxes[action].Text = DisplayKey(key);
             _hkBoxes[action].Tag = key;
         }
         _autoStart.Checked = _cfg.AutoStart;
@@ -408,7 +409,7 @@ public sealed class MainForm : Form
         return c;
     }
 
-    private bool SaveSettings(bool showStatus)
+    private bool SaveSettings(bool showStatus, bool quiet = false)
     {
         var c = Collect();
         foreach (var (action, label) in HotkeyActions)
@@ -416,20 +417,19 @@ public sealed class MainForm : Form
             var key = HotkeyOf(c, action);
             if (key.Length > 0 && !HotkeyParser.TryParse(key, out _, out _))
             {
-                MessageBox.Show(this, $"Kısayol geçersiz ({label}): {key}", "Ayarlar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Warn("Ayarlar", $"Kısayol geçersiz ({label}): {key}", quiet);
                 return false;
             }
         }
         var dup = HotkeyMatcher.Duplicates(HotkeyActions.Select(a => HotkeyOf(c, a.Action)));
         if (dup.Count > 0)
         {
-            MessageBox.Show(this, $"Aynı kısayol birden çok işleve atanmış: {string.Join(", ", dup)}", "Ayarlar",
-                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Warn("Ayarlar", $"Aynı kısayol birden çok işleve atanmış: {string.Join(", ", dup)}", quiet);
             return false;
         }
         if (c.CensorMode == "sound" && !File.Exists(c.CensorSound))
         {
-            MessageBox.Show(this, "Sansür ses dosyası bulunamadı. Gözat… ile bir WAV dosyası seçin.", "Ayarlar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Warn("Ayarlar", "Sansür ses dosyası bulunamadı. Gözat… ile bir WAV dosyası seçin.", quiet, 2);
             return false;
         }
         if (_video?.WindowLocation is Point p) { c.VideoWindowX = p.X; c.VideoWindowY = p.Y; }
@@ -683,29 +683,42 @@ public sealed class MainForm : Form
     }
 
     // ------------------------------------------------------------------ çalıştır
-    private void StartAll()
+    /// <summary>
+    /// Uyarı: normalde pencere + mesaj kutusu; <paramref name="quiet"/> ise (kısayolla, oyun açıkken)
+    /// yalnız kayıt ve tepsi balonu — oyundan odak çalınmasın.
+    /// </summary>
+    private void Warn(string title, string msg, bool quiet, int? tab = null)
+    {
+        if (quiet)
+        {
+            Log($"UYARI: {title}: {msg}");
+            _tray.ShowBalloonTip(3000, "Yayın Sansürü — " + title, msg, ToolTipIcon.Warning);
+            return;
+        }
+        ShowNormal();
+        if (tab is int t) _tabs.SelectedIndex = t;
+        MessageBox.Show(this, msg, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private void StartAll() => StartAll(quiet: false);
+
+    private void StartAll(bool quiet)
     {
         if (_audio is not null || _video is not null || _starting) return;
         if (SelectedEngine == "whisper" && !WhisperModels.IsDownloaded(_base, SelectedWhisperModel))
         {
-            ShowNormal();
-            _tabs.SelectedIndex = 2;
-            MessageBox.Show(this, "Önce Sansür sekmesinden Whisper modelini indirin.", "Model yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Warn("Model yok", "Önce Sansür sekmesinden Whisper modelini indirin.", quiet, 2);
             return;
         }
         if (SelectedEngine == "vosk" && !ModelReady)
         {
-            ShowNormal();
-            _tabs.SelectedIndex = _tabs.TabPages.Count - 1;
-            MessageBox.Show(this, "Önce Genel sekmesinden Vosk konuşma modelini indirin.", "Model yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Warn("Model yok", "Önce Genel sekmesinden Vosk konuşma modelini indirin.", quiet, _tabs.TabPages.Count - 1);
             return;
         }
-        if (!SaveSettings(showStatus: false)) return;
+        if (!SaveSettings(showStatus: false, quiet)) return;
         if (string.IsNullOrEmpty(_cfg.CaptureTarget))
         {
-            ShowNormal();
-            _tabs.SelectedIndex = 1;
-            MessageBox.Show(this, "Görüntü sekmesinden oyun penceresini seçin.", "Kaynak yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Warn("Kaynak yok", "Görüntü sekmesinden oyun penceresini seçin.", quiet, 1);
             return;
         }
         SaveWords();
@@ -721,6 +734,7 @@ public sealed class MainForm : Form
             AudioEngine? audio = null;
             try
             {
+                _stopTask?.Wait(); // önceki Durdur bitmeden ikinci model yüklenmesin
                 audio = new AudioEngine(cfg, Log);
                 audio.Start();
             }
@@ -796,8 +810,10 @@ public sealed class MainForm : Form
         var (a, v) = (_audio, _video);
         _audio = null;
         _video = null;
-        v?.Dispose();
-        a?.Dispose();
+        v?.Dispose(); // pencere: arayüz iş parçacığında
+        // Ses + Whisper kapatma (yerel kod bitene kadar 5 sn'ye kadar sürebilir) arayüzü dondurmasın;
+        // sonraki Başlat bunun bitmesini bekler (iki model aynı anda yüklenmesin).
+        if (a is not null) _stopTask = Task.Run(a.Dispose);
         OnStopped();
     }
 
@@ -842,20 +858,35 @@ public sealed class MainForm : Form
             _poller.Capture(key => TryUi(() =>
             {
                 var k = key ?? before;
-                box.Text = k;
+                box.Text = DisplayKey(k);
                 box.Tag = k;
+                if (key is not null && HotkeyParser.IsTypingKey(key))
+                    Log($"UYARI: '{DisplayKey(key)}' yazı yazarken de (oyun sohbeti, arama) tetiklenir. " +
+                        "İstemiyorsanız F tuşu, fare yan tuşu veya Ctrl/Alt kombinasyonu atayın.");
             }));
         });
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint type);
+
+    /// <summary>Dizilime göre değişen tuşlar için gerçek harfi de göster: "Oem1 (Ş)".</summary>
+    private static string DisplayKey(string key)
+    {
+        if (string.IsNullOrEmpty(key) || !HotkeyParser.TryParse(key, out _, out var vk) || vk < 0xBA) return key;
+        uint ch = MapVirtualKeyW(vk, 2) & 0x7FFF; // MAPVK_VK_TO_CHAR
+        return ch is > 0x20 and < 0xFFFF ? $"{key} ({char.ToUpper((char)ch, new System.Globalization.CultureInfo("tr-TR"))})" : key;
+    }
+
     private void OnHotkey(string action, bool pressed)
     {
+        // Programın kendi yazı kutusunda yazarken kısayol tetiklenmesin (bırakma olayları geçsin).
+        if (pressed && ContainsFocus && ActiveControl is TextBoxBase { ReadOnly: false }) return;
         switch (action)
         {
             case "mute" when pressed: ToggleMute(); break;
             case "hold_mute": _audio?.HoldMute(pressed); break;
             case "hold_beep": _audio?.HoldBeep(pressed); break;
-            case "start_stop" when pressed: if (_audio is null && _video is null) StartAll(); else StopAll(); break;
+            case "start_stop" when pressed: if (_audio is null && _video is null) StartAll(quiet: true); else StopAll(); break;
             case "test_beep" when pressed: _audio?.TestBeep(); break;
             case "toggle_window" when pressed: ToggleVideoWindow(); break;
         }

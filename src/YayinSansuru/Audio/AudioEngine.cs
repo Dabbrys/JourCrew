@@ -45,7 +45,9 @@ public sealed class AudioEngine : IDisposable
     /// anda son <c>delay_ms</c> içinde söylenenler de yayına çıkmaz.
     /// </summary>
     public bool Muted => _mute.Muted;
-    public int Beeps { get; private set; }
+    private int _beeps;
+    /// <summary>Toplam bip (ses, tanıma ve arayüz iş parçacıklarından artar; kilitsiz sayaç).</summary>
+    public int Beeps => Volatile.Read(ref _beeps);
     public float MicLevel { get; private set; }
     /// <summary>Yayına giden sesin o anki gecikmesi (ms); görüntü gecikmesi bunu izler.</summary>
     public double CurrentDelayMs => _micFifo.CurrentDelayFrames * 1000.0 / _rate;
@@ -103,7 +105,7 @@ public sealed class AudioEngine : IDisposable
         {
             _holdBeepStart = CaptureNow;
             _censor.Open(_holdBeepStart);
-            Beeps++;
+            Interlocked.Increment(ref _beeps);
             _log("[BİP] (elle, kısayol)");
         }
         else if (!down && _holdBeepStart >= 0)
@@ -131,7 +133,7 @@ public sealed class AudioEngine : IDisposable
     private void OnHit(string word, double startS, double endS)
     {
         var (_, b) = CensorRaw(startS, endS);
-        Beeps++;
+        Interlocked.Increment(ref _beeps);
         var msg = $"[BİP] {word}  ({startS:0.00}-{endS:0.00} sn)";
         long aired = _micFifo.HeadIndex;
         long wordStart = (long)(startS * _rate); // paysız: yalnızca pay yayına çıktıysa uyarma

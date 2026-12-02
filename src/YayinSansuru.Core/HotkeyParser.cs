@@ -31,6 +31,10 @@ public static class HotkeyParser
             ("PrintScreen", 0x2C), ("Insert", 0x2D), ("Delete", 0x2E),
             ("NumMul", 0x6A), ("NumAdd", 0x6B), ("NumSub", 0x6D), ("NumDec", 0x6E), ("NumDiv", 0x6F),
             ("NumLock", 0x90), ("ScrollLock", 0x91),
+            // Klavye dizilimine göre değişen tuşlar (Türkçe Q'da Ş, Ğ, Ü, Ö, Ç, İ, virgül, nokta...)
+            ("Oem1", 0xBA), ("OemPlus", 0xBB), ("OemComma", 0xBC), ("OemMinus", 0xBD), ("OemPeriod", 0xBE),
+            ("Oem2", 0xBF), ("Oem3", 0xC0), ("Oem4", 0xDB), ("Oem5", 0xDC), ("Oem6", 0xDD), ("Oem7", 0xDE),
+            ("Oem8", 0xDF), ("Oem102", 0xE2),
         };
         for (uint i = 0; i < 10; i++) list.Add(($"Num{i}", 0x60 + i));
         for (uint i = 1; i <= 24; i++) list.Add(($"F{i}", 0x6F + i));
@@ -78,6 +82,19 @@ public static class HotkeyParser
         : (vk is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A) ? ((char)vk).ToString() : null;
 
     private static string KeyName(uint vk) => TryKeyName(vk) ?? throw new FormatException($"Adı bilinmeyen tuş: 0x{vk:X2}");
+
+    /// <summary>
+    /// Değiştiricisiz harf/rakam/noktalama/boşluk: yazı yazarken (sohbet, arama) de tetiklenir;
+    /// arayüz atarken uyarır.
+    /// </summary>
+    public static bool IsTypingKey(string text)
+    {
+        if (!TryParse(text, out var mods, out var vk) || mods != 0) return false;
+        return vk is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or 0x20 or >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF or 0xE2;
+    }
+
+    /// <summary>Windows tuşları: basılıyken kısayollar tetiklenmez (Win+F9 gibi sistem kısayolları).</summary>
+    public const uint VkLWin = 0x5B, VkRWin = 0x5C;
 
     /// <summary>Değiştirici tuşların sanal kodları (sol/sağ ayrımı olmadan).</summary>
     public const uint VkShift = 0x10, VkControl = 0x11, VkAlt = 0x12;

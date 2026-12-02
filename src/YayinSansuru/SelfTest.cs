@@ -10,6 +10,29 @@ namespace YayinSansuru;
 /// </summary>
 public static class SelfTest
 {
+    /// <summary><c>--shader-selftest</c>: görüntü shader'ı bu Windows'ta derleniyor mu (ekran kartı gerekmez).</summary>
+    public static int RunShader()
+    {
+        var lines = new List<string>();
+        int code = 0;
+        foreach (var (entry, profile) in new[] { ("VS", "vs_4_0"), ("PS", "ps_4_0") })
+        {
+            try
+            {
+                var bytes = Vortice.D3DCompiler.Compiler.Compile(Video.DelayedVideo.ShaderSource, entry, "video.hlsl", profile);
+                lines.Add($"{entry}: tamam ({bytes.Length} bayt)");
+            }
+            catch (Exception e)
+            {
+                lines.Add($"{entry}: HATA {e.Message}");
+                code = 1;
+            }
+        }
+        foreach (var l in lines) Console.WriteLine(l);
+        try { File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "selftest.txt"), lines); } catch { }
+        return code;
+    }
+
     public static int RunWhisper(string modelPath, string wavPath)
     {
         var lines = new List<string>();

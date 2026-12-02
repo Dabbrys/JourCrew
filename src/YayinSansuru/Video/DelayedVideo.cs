@@ -21,14 +21,21 @@ public sealed class DelayedVideo : IDisposable
 {
     public const string WindowTitle = "Yayın Görüntüsü";
 
-    private const string ShaderSource = @"
+    /// <summary>Görüntü ölçekleme shader'ı (CI'da --shader-selftest ile derlenip denetlenir).</summary>
+    internal const string ShaderSource = @"
 Texture2D tex : register(t0);
 SamplerState smp : register(s0);
+cbuffer Rot : register(b0) { int rot; int3 pad; };
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 VSOut VS(uint id : SV_VertexID) {
     VSOut o;
-    o.uv = float2((id << 1) & 2, id & 2);
-    o.pos = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    float2 uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    // Dikey (döndürülmüş) monitör: masaüstü çoğaltma görüntüyü panelin doğal yönünde verir.
+    if (rot == 1) uv = float2(1 - uv.y, uv.x);        // 90
+    else if (rot == 2) uv = float2(1 - uv.x, 1 - uv.y); // 180
+    else if (rot == 3) uv = float2(uv.y, 1 - uv.x);   // 270
+    o.uv = uv;
     return o;
 }
 float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }";
@@ -42,6 +49,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private ID3D11VertexShader? _vs;
     private ID3D11PixelShader? _ps;
     private ID3D11SamplerState? _sampler;
+    private ID3D11Buffer[] _rotCb = Array.Empty<ID3D11Buffer>(); // 0, 90, 180, 270 derece
     private ID3D11Texture2D[] _slots = Array.Empty<ID3D11Texture2D>();
     private ID3D11RenderTargetView[] _slotRtvs = Array.Empty<ID3D11RenderTargetView>();
     private ID3D11Texture2D? _staging;
@@ -225,6 +233,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         _vs = _device!.CreateVertexShader(vsCode.Span);
         _ps = _device.CreatePixelShader(psCode.Span);
         _sampler = _device.CreateSamplerState(SamplerDescription.LinearClamp);
+        _rotCb = Enumerable.Range(0, 4).Select(r => _device.CreateBuffer(new Int4(r, 0, 0, 0),
+            new BufferDescription(16, BindFlags.ConstantBuffer, ResourceUsage.Immutable))).ToArray();
     }
 
     private void CreateSlots(int capacity)
@@ -368,7 +378,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     }
 
     /// <summary>Oyun yakalamadan gelen kare (kendi iş parçacığında).</summary>
-    private void OnDuplicatedFrame(ID3D11Texture2D tex, int w, int h, long qpcTime)
+    private void OnDuplicatedFrame(ID3D11Texture2D tex, int w, int h, long qpcTime, int rotation)
     {
         if (!_running) return;
         var slot = _schedule!.BeginWrite(qpcTime);
@@ -376,7 +386,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         lock (_gpu)
         {
             if (!_running || _ctx is null) return;
-            DrawInto(tex, w, h, k);
+            DrawInto(tex, w, h, k, rotation);
         }
         _schedule.EndWrite(k, qpcTime);
         CountFrame();
@@ -432,7 +442,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     }
 
     /// <summary>Kaynak kareyi en-boy oranını koruyarak yuvaya ölçekler (kenarlar siyah).</summary>
-    private void DrawInto(ID3D11Texture2D src, int srcW, int srcH, int slot)
+    /// <param name="rotation">0/1/2/3 = 0/90/180/270 derece (yalnız oyun yakalamada, dikey monitör).</param>
+    private void DrawInto(ID3D11Texture2D src, int srcW, int srcH, int slot, int rotation = 0)
     {
         var ctx = _ctx!;
         if (_staging is null || _stagingW != srcW || _stagingH != srcH)
@@ -445,13 +456,16 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         }
         ctx.CopySubresourceRegion(_staging, 0, 0, 0, 0, src, 0, new Box(0, 0, 0, srcW, srcH, 1));
 
-        double scale = Math.Min((double)_width / srcW, (double)_height / srcH);
-        float vw = (float)(srcW * scale), vh = (float)(srcH * scale);
+        // 90/270'de görünen boyutlar yer değiştirir.
+        var (dispW, dispH) = rotation % 2 == 1 ? (srcH, srcW) : (srcW, srcH);
+        double scale = Math.Min((double)_width / dispW, (double)_height / dispH);
+        float vw = (float)(dispW * scale), vh = (float)(dispH * scale);
         ctx.ClearRenderTargetView(_slotRtvs[slot], new Color4(0, 0, 0, 1));
         ctx.OMSetRenderTargets(_slotRtvs[slot]);
         ctx.RSSetViewport(new Viewport((_width - vw) / 2, (_height - vh) / 2, vw, vh));
         ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         ctx.VSSetShader(_vs);
+        ctx.VSSetConstantBuffer(0, _rotCb[rotation & 3]);
         ctx.PSSetShader(_ps);
         ctx.PSSetShaderResource(0, _stagingSrv!);
         ctx.PSSetSampler(0, _sampler);
@@ -608,6 +622,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             _swap?.Dispose(); _swap = null;
             if (_frameWaitable != IntPtr.Zero) { CloseHandle(_frameWaitable); _frameWaitable = IntPtr.Zero; }
             _sampler?.Dispose(); _vs?.Dispose(); _ps?.Dispose();
+            foreach (var b in _rotCb) b.Dispose();
+            _rotCb = Array.Empty<ID3D11Buffer>();
             _sampler = null; _vs = null; _ps = null;
             _ctx?.ClearState();
             _ctx?.Dispose(); _ctx = null;

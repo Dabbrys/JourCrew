@@ -9,6 +9,8 @@ static class Program
     {
         if (args.Length == 3 && args[0] == "--whisper-selftest")
             return SelfTest.RunWhisper(args[1], args[2]);
+        if (args.Length == 1 && args[0] == "--shader-selftest")
+            return SelfTest.RunShader();
 
         // Aynı anda tek kopya: ikinci kopya ses cihazlarını ve kısayolu çakıştırır.
         using var mutex = new Mutex(true, "YayinSansuru-tek-kopya", out bool first);

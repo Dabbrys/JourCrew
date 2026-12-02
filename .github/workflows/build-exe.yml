@@ -28,6 +28,14 @@ jobs:
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -o dist
 
+      - name: Görüntü shader'ı derleniyor mu?
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\YayinSansuru.exe -ArgumentList "--shader-selftest" -Wait -PassThru
+          Get-Content dist\selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "Shader derlenemedi"; exit 1 }
+          Remove-Item dist\selftest.txt
+
       - name: Whisper Windows'ta çalışıyor mu?
         shell: pwsh
         run: |

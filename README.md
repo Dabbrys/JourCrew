@@ -87,7 +87,7 @@ Pencere ekrana sığacak boyutta açılır. Live Studio pencereyi göründüğü
 
 ## Yayın sırasında
 
-- **Kısayollar** (**Genel** sekmesi → **Ata**'ya basıp tuşa basın; Ctrl/Alt/Shift kombinasyonları ve **fare yan tuşları (Mouse4/Mouse5)** olabilir). Oyun açıkken de çalışır ve tuşu oyundan almaz:
+- **Kısayollar** (**Genel** sekmesi → **Ata**'ya basıp tuşa basın; Ctrl/Alt/Shift kombinasyonları, **fare yan tuşları (Mouse4/Mouse5)** ve Ş/Ğ/Ü/Ö/Ç/İ gibi tuşlar olabilir). Oyun açıkken de çalışır, tuşu oyundan almaz; Shift/Ctrl basılıyken (koşarken/eğilirken) de çalışır, Win tuşu basılıyken çalışmaz. Tek harf/rakam atarsanız yazı yazarken de tetiklenir (program uyarır):
   - **Mikrofonu sustur / aç** (varsayılan F9): ses gecikmeyle gittiği için, ağzınızdan bir şey kaçtıktan sonra gecikme süresi içinde basarsanız o da yayına çıkmaz.
   - **Basılı tutunca sustur**: tuş basılıyken söyledikleriniz yayına çıkmaz.
   - **Basılı tutunca bip**: tuş basılıyken söyledikleriniz bip'lenir (elle sansür).

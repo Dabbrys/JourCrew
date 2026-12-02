@@ -88,8 +88,8 @@ public sealed class WhisperSpotter : ISpotter
 
         // Vulkan tek başına NVIDIA, AMD ve Intel ekran kartlarında çalışır; ek kurulum gerekmez.
         RuntimeOptions.RuntimeLibraryOrder = useGpu
-            ? new List<RuntimeLibrary> { RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu }
-            : new List<RuntimeLibrary> { RuntimeLibrary.Cpu };
+            ? new List<RuntimeLibrary> { RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx }
+            : new List<RuntimeLibrary> { RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx };
         if (s_firstUseGpu is bool first && first != useGpu)
             log("UYARI: Ekran kartı ayarındaki değişiklik programı kapatıp açınca etkili olur.");
         s_firstUseGpu ??= useGpu;

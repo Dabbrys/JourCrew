@@ -11,8 +11,8 @@ namespace YayinSansuru.Video;
 /// </summary>
 internal sealed class DesktopDuplication : IDisposable
 {
-    /// <summary>Kare: doku, genişlik, yükseklik, QPC zamanı (Stopwatch tick'i).</summary>
-    public delegate void FrameHandler(ID3D11Texture2D texture, int width, int height, long qpcTime);
+    /// <summary>Kare: doku, genişlik, yükseklik, QPC zamanı (Stopwatch tick'i), dönüş (0/1/2/3 = 0/90/180/270).</summary>
+    public delegate void FrameHandler(ID3D11Texture2D texture, int width, int height, long qpcTime, int rotation);
 
     private readonly ID3D11Device _device;
     private readonly IDXGIOutput1 _output;
@@ -21,6 +21,7 @@ internal sealed class DesktopDuplication : IDisposable
     private readonly Thread _thread;
     private IDXGIOutputDuplication? _dup;
     private volatile bool _stop;
+    private int _rotation;
 
     public int Width { get; }
     public int Height { get; }
@@ -79,6 +80,8 @@ internal sealed class DesktopDuplication : IDisposable
         {
             _dup = _output.DuplicateOutput(_device); // eski Windows
         }
+        // ModeRotation: Unspecified=0, Identity=1, Rotate90=2, Rotate180=3, Rotate270=4
+        _rotation = Math.Max(0, (int)_dup!.Description.Rotation - 1) & 3;
     }
 
     private void Run()
@@ -118,7 +121,7 @@ internal sealed class DesktopDuplication : IDisposable
                     {
                         using var tex = resource.QueryInterface<ID3D11Texture2D>();
                         var d = tex.Description;
-                        _onFrame(tex, (int)d.Width, (int)d.Height, info.LastPresentTime);
+                        _onFrame(tex, (int)d.Width, (int)d.Height, info.LastPresentTime, _rotation);
                     }
                 }
                 finally
