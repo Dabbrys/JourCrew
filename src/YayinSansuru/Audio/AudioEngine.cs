@@ -144,6 +144,7 @@ public sealed class AudioEngine : IDisposable
     {
         _log($"Yasaklı kayıt sayısı: {_words.Count}");
         _log("Konuşma tanıma modeli yükleniyor...");
+        if (_cfg.AsrEngine != "vosk" && _cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log); // Whisper yüklenmeden önce
         _spotter = _cfg.AsrEngine == "vosk"
             ? new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log)
             : new WhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _words,

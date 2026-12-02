@@ -51,6 +51,13 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private GraphicsCaptureItem? _item;
     private DesktopDuplication? _dupCap;
     private string _currentTarget = "";
+    // Donma bekçisi: kaynak açıkken 2 sn kare gelmezse yakalama yeniden kurulur.
+    private readonly object _captureLock = new();
+    private long _lastFrameTicks;
+    private long _lastRestartTicks;
+    private int _restarting;
+    private int _restarts;
+    private long _lastStallLog;
     private IntPtr _frameWaitable;
     private const int PoolBuffers = 3; // 2 tampon oyun hızlıyken kare kaçırabiliyor
     private Direct3D11CaptureFramePool? _pool;
@@ -100,6 +107,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             src.Adapter?.Dispose();
             // Yakalama ve çizim iki ayrı iş parçacığında; Present de bağlamı kullanır.
             using (var mt = _device.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
+            long vram = DescribeAdapterAndRaisePriority();
             CreatePipeline();
 
             (_width, _height) = TargetSize(_cfg.VideoResolution, src.Width, src.Height);
@@ -109,6 +117,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             CreateSlots(capacity);
             double mb = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, maxDelay) / 1048576.0;
             _log($"Görüntü: {src.Name} → {_width}x{_height}, {_cfg.Fps} fps, {capacity} kare (~{mb:0} MB ekran kartı belleği)");
+            if (VideoBudget.CheckVram(FrameSchedule.VramBytes(_width, _height, _cfg.Fps, maxDelay), vram) is string warn)
+                _log("UYARI: " + warn);
 
             _window = new VideoWindow(_width, _height, _cfg.VideoWindowX, _cfg.VideoWindowY, _log);
             _window.Show();
@@ -127,6 +137,29 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             if (_dupCap is null) src?.Output?.Dispose(); // oyun yakalama kurulmadıysa çıktı bize ait
             Stop();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Kullanılan ekran kartını kayda yazar ve görüntü cihazına en yüksek GPU önceliğini ister
+    /// (oyun ve Whisper kartı doyurunca görüntü bekleyip donmasın). Kartın belleğini (bayt) döndürür.
+    /// </summary>
+    private long DescribeAdapterAndRaisePriority()
+    {
+        try
+        {
+            using var dxgi = _device!.QueryInterface<IDXGIDevice>();
+            try { dxgi.GPUThreadPriority = 7; } catch { /* yönetici izni gerektirebilir; önemli değil */ }
+            using var adapter = dxgi.GetAdapter();
+            var d = adapter.Description;
+            string vendor = d.VendorId switch { 0x10DE => "NVIDIA", 0x1002 => "AMD", 0x8086 => "Intel", _ => $"0x{d.VendorId:X4}" };
+            _log($"Görüntü ekran kartı: {d.Description} ({vendor}, {(long)d.DedicatedVideoMemory / 1048576} MB)");
+            return (long)d.DedicatedVideoMemory;
+        }
+        catch (Exception e)
+        {
+            _log($"UYARI: Ekran kartı bilgisi okunamadı: {e.Message}");
+            return 0;
         }
     }
 
@@ -240,6 +273,11 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// </summary>
     public void ChangeSource(string target)
     {
+        lock (_captureLock) ChangeSourceLocked(target);
+    }
+
+    private void ChangeSourceLocked(string target)
+    {
         if (!_running) throw new InvalidOperationException("Görüntü çalışmıyor.");
         var src = Prepare(target); // bulunamazsa eski kaynak sürer
         if (src.Adapter is not null)
@@ -298,6 +336,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
     private void StartCapture(Source src)
     {
+        Interlocked.Exchange(ref _lastFrameTicks, Stopwatch.GetTimestamp()); // bekçi yeni kaynağa süre tanısın
         if (src.Output is not null)
         {
             _dupCap = new DesktopDuplication(_device!, src.Output, OnDuplicatedFrame, _log);
@@ -381,6 +420,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private void CountFrame()
     {
         long now = Stopwatch.GetTimestamp();
+        Interlocked.Exchange(ref _lastFrameTicks, now);
         if (_fpsWindowStart == 0) _fpsWindowStart = now;
         _framesThisSecond++;
         if (now - _fpsWindowStart >= Stopwatch.Frequency)
@@ -423,6 +463,47 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
 
+    /// <summary>
+    /// Yakalama kare göndermeyi bırakırsa (ör. ekran kartı oyun/Whisper yüküyle tıkandı, sürücü
+    /// sıfırlandı, oyun tam ekran moduna geçti) yakalamayı arka planda yeniden kurar. Değişmeyen
+    /// görüntüde de kare gelmeyebilir; yeniden kurmak o durumda zararsızdır.
+    /// </summary>
+    private void WatchForStall(long now, long freq)
+    {
+        long last = Interlocked.Read(ref _lastFrameTicks);
+        if (last == 0 || now - last < 2 * freq || now - Interlocked.Read(ref _lastRestartTicks) < 5 * freq) return;
+        if (Interlocked.CompareExchange(ref _restarting, 1, 0) != 0) return;
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                lock (_captureLock)
+                {
+                    if (!_running) return;
+                    StopCapture();
+                    StartCapture(Prepare(_currentTarget));
+                }
+                int n = Interlocked.Increment(ref _restarts);
+                long t = Stopwatch.GetTimestamp();
+                if (n == 1 || t - _lastStallLog > 60 * freq)
+                {
+                    _lastStallLog = t;
+                    _log($"UYARI: Görüntü 2 sn'dir gelmiyordu; yakalama yeniden başlatıldı (toplam {n}). " +
+                         "Sık oluyorsa: oyun pencere/kenarlıksız modda mı, ekran kartı aşırı yüklü mü (Whisper modelini küçültün)?");
+                }
+            }
+            catch (Exception e)
+            {
+                _log($"UYARI: Yakalama yeniden başlatılamadı: {e.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _lastRestartTicks, Stopwatch.GetTimestamp());
+                Interlocked.Exchange(ref _restarting, 0);
+            }
+        });
+    }
+
     [DllImport("kernel32.dll")] private static extern uint WaitForSingleObjectEx(IntPtr handle, uint ms, bool alertable);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     private const int DxgiStatusOccluded = 0x087A0001;
@@ -453,6 +534,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                 long delay = (long)((smooth.Next(audioMs) + _cfg.VideoOffsetMs) * freq / 1000);
                 bool closed = _sourceClosedAt >= 0 && now - _sourceClosedAt > delay;
                 var slot = closed ? null : _schedule!.SlotToShow(now, delay);
+                if (!closed) WatchForStall(now, freq);
                 lock (_gpu)
                 {
                     if (slot is int k) _ctx!.CopyResource(back, _slots[k]);
@@ -512,7 +594,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             return;
         }
         _renderThread = null;
-        StopCapture();
+        lock (_captureLock) StopCapture();
         try { _winrtDevice?.Dispose(); } catch { }
         _winrtDevice = null;
         lock (_gpu)

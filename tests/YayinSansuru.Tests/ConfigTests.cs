@@ -76,7 +76,7 @@ public class ConfigTests
         var cfg = new AppConfig { Fps = 120, DelayMs = 99999, VideoOffsetMs = -1000, MicVolume = 5, BeepVolume = 3 };
         cfg.Clamp();
         Assert.Equal(60, cfg.Fps);
-        Assert.Equal(5000, cfg.DelayMs);
+        Assert.Equal(15000, cfg.DelayMs); // üst sınır 15 sn (5 sn yetmeyen kullanıcılar oldu)
         Assert.Equal(-300, cfg.VideoOffsetMs);
         Assert.Equal(2, cfg.MicVolume);
         Assert.Equal(1, cfg.BeepVolume);

@@ -73,7 +73,7 @@ public sealed class MainForm : Form
 
     // Ses
     private readonly ComboBox _mic = Combo(), _game = Combo(), _out = Combo();
-    private readonly NumericUpDown _delay = Num(300, 5000, 100);
+    private readonly NumericUpDown _delay = Num(300, AppConfig.MaxDelayMs, 100);
     private readonly CheckBox _gameOn = new() { Text = "Oyun sesini de geciktirip yayına ver (önerilen)", AutoSize = true };
     private readonly TrackBar _micVol = Track(200), _gameVol = Track(200);
 

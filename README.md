@@ -114,6 +114,8 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 - **Live Studio Yayın Görüntüsü'nü siyah gösteriyor**: Pencere simge durumunda olabilir; geri açın. Sorun sürerse pencereyi ikinci monitöre ya da oyunun önüne alın.
 - **Oyun sesi yok**: **Oyun sesi** ayarını oyunu duyduğunuz cihaza getirin. Program o cihazda çalan **her sesi** (Discord, müzik vb.) yayına alır.
 - **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün; Whisper modelini **Hızlı** yapın.
+- **AMD ekran kartında görüntü donuyor** (ör. RX 9070 XT): program AMD kartta Whisper'ı otomatik "uyumluluk modunda" çalıştırır (Kayıt'ta yazar). Donma sürerse **Sansür → Ekran kartını kullan**'ı kapatıp deneyin (Whisper işlemcide çalışır; daha küçük model seçin) ve Kayıt'taki `Görüntü ekran kartı:` ile `UYARI` satırlarını gönderin. Görüntü 2 sn gelmezse program yakalamayı kendiliğinden yeniden başlatır.
+- **Gecikme**: en fazla 15000 ms. Uzun gecikme ekran kartı belleği ister; program başlarken kartın belleğine sığmıyorsa uyarır (FPS'i veya çözünürlüğü düşürün).
 - **Yayın görüntüsü takılıyor**: Yayın Görüntüsü monitör yenilemesiyle çizilir; **FPS**'i yayın hızınızla aynı yapın (TikTok genelde 30; akıcı istiyorsanız 60 ve Live Studio'da 60 fps). Tam ekran oyunda **Oyun yakalama** kaynağını deneyin.
 
 ## Geliştirme

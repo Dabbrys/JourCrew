@@ -85,7 +85,7 @@ public sealed class AppConfig
     /// <summary>Pencere kapatılınca sistem tepsisinde çalış.</summary>
     [JsonPropertyName("close_to_tray")] public bool CloseToTray { get; set; } = true;
 
-    public const int MinFps = 15, MaxFps = 60, MaxOffsetMs = 300;
+    public const int MinFps = 15, MaxFps = 60, MaxOffsetMs = 300, MaxDelayMs = 15000;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -107,7 +107,7 @@ public sealed class AppConfig
     public void Clamp()
     {
         Fps = Math.Clamp(Fps, MinFps, MaxFps);
-        DelayMs = Math.Clamp(DelayMs, 300, 5000);
+        DelayMs = Math.Clamp(DelayMs, 300, MaxDelayMs);
         VideoOffsetMs = Math.Clamp(VideoOffsetMs, -MaxOffsetMs, MaxOffsetMs);
         MicVolume = Math.Clamp(MicVolume, 0, 2);
         GameVolume = Math.Clamp(GameVolume, 0, 2);
