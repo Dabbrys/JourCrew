@@ -87,6 +87,16 @@ public sealed partial class WordList
             }
             return vocab;
         }
+        // Eski modeller (ör. vosk-model-small-tr-0.3): sözlük Gr.fst/HCLG.fst içinde gömülü.
+        foreach (var rel in new[] { "Gr.fst", Path.Combine("graph", "Gr.fst"), "HCLG.fst", Path.Combine("graph", "HCLG.fst") })
+        {
+            var path = Path.Combine(modelPath, rel);
+            if (!File.Exists(path)) continue;
+            var syms = FstSymbols.Read(path);
+            if (syms is null) continue;
+            syms.RemoveWhere(w => w.StartsWith('<') || w.StartsWith('#'));
+            return syms;
+        }
         return null;
     }
 }
