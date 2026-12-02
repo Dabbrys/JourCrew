@@ -1,5 +1,7 @@
 # Jour Censored — TikTok LIVE Küfür Sansürü (Windows)
 
+**Türkçe** | [English](README.en.md)
+
 TikTok LIVE Studio ile yayın yaparken mikrofonda yasaklı bir kelime söylediğinizde onu **yayına çıkmadan bip sesiyle** kapatır. Oyun görüntüsü, oyun sesi ve sesiniz yayında **senkron** kalır. **OBS gerekmez.**
 
 ## Nasıl çalışır?
@@ -25,7 +27,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
 
 ## Kurulum
 
-1. GitHub'da **Releases** bölümünden `JourCensored.zip`'i (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts → JourCensored**) indirin. Zip'in **tamamını** kendi oluşturacağınız bir klasöre açın, ör. `C:\YayinSansuru`. `runtimes` klasörü exe'nin yanında kalmalı (Whisper onu kullanır).
+1. GitHub'da **Releases** bölümünden `JourCensored.zip`'i (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts → JourCensored**) indirin. Zip'in **tamamını** kendi oluşturacağınız bir klasöre açın, ör. `C:\JourCensored`. `runtimes` klasörü exe'nin yanında kalmalı (Whisper onu kullanır).
 2. `JourCensored.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
 3. **Sansür** sekmesi:
    - **Tanıma motoru**: Whisper.
