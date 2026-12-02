@@ -27,3 +27,9 @@ build/
 # Sansür programı
 models/
 config.json
+
+# .NET
+bin/
+obj/
+*.user
+.superpowers/

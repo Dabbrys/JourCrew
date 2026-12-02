@@ -1,0 +1,132 @@
+namespace YayinSansuru.Core;
+
+public enum CensorMode { Beep, Silence, Sound }
+
+/// <summary>
+/// Algılanan kelimelerin olduğu aralıkları bip, sessizlik veya bir ses dosyasıyla değiştirir.
+/// Aralıklar mikrofonun yakalama sırasına (örnek indeksine) göre tutulur.
+/// </summary>
+public sealed class Censor
+{
+    private readonly object _lock = new();
+    private readonly List<(long A, long B)> _intervals = new();
+    private readonly int _pad;
+    private readonly int _fade;
+    private readonly float[]? _sound;
+
+    public int Rate { get; }
+    public double BeepHz { get; }
+    /// <summary>Bip ve ses dosyasının seviyesi.</summary>
+    public float Gain { get; }
+    public CensorMode Mode { get; }
+
+    public Censor(int rate, double padMs = 80, double beepHz = 1000, float gain = 0.25f,
+                  double fadeMs = 5, CensorMode mode = CensorMode.Beep, float[]? sound = null)
+    {
+        if (mode == CensorMode.Sound && (sound is null || sound.Length == 0))
+            throw new ArgumentException("Ses dosyası modu için ses verisi gerekli", nameof(sound));
+        Rate = rate;
+        _pad = (int)(rate * padMs / 1000);
+        BeepHz = beepHz;
+        Gain = gain;
+        Mode = mode;
+        _sound = sound;
+        _fade = Math.Max(1, (int)(rate * fadeMs / 1000));
+    }
+
+    public int PendingCount { get { lock (_lock) return _intervals.Count; } }
+
+    /// <summary>Yakalama sırasına göre [a, b) aralığını sansürle.</summary>
+    public (long A, long B) AddSamples(long a, long b)
+    {
+        lock (_lock) _intervals.Add((a, b));
+        return (a, b);
+    }
+
+    /// <summary>Açık uçlu aralık başlat (ör. basılı tutunca bip): <see cref="Close"/> çağrılana kadar sürer.</summary>
+    public void Open(long a) => AddSamples(a, long.MaxValue);
+
+    /// <summary><see cref="Open"/> ile başlatılan aralığı <paramref name="b"/>'de bitir.</summary>
+    public void Close(long a, long b)
+    {
+        lock (_lock)
+        {
+            int i = _intervals.FindIndex(iv => iv.A == a && iv.B == long.MaxValue);
+            if (i >= 0) _intervals[i] = (a, Math.Max(a, b));
+        }
+    }
+
+    public (long A, long B) AddSeconds(double startS, double endS) =>
+        AddSamples(Math.Max(0, (long)(startS * Rate) - _pad), (long)(endS * Rate) + _pad);
+
+    private float Replacement(long idx) => Mode switch
+    {
+        CensorMode.Silence => 0f,
+        CensorMode.Sound => Gain * _sound![(int)(idx % _sound.Length)],
+        _ => (float)(Gain * Math.Sin(2 * Math.PI * BeepHz * idx / Rate)),
+    };
+
+    /// <summary>
+    /// <c>mono[..real]</c> üzerinde (yerinde) sansür uygular. Sansürlenen örnek sayısını döndürür.
+    /// </summary>
+    public int Apply(Span<float> mono, long start, int real)
+    {
+        if (real <= 0) return 0;
+        long end = start + real;
+        (long A, long B)[] hits;
+        lock (_lock)
+        {
+            // Artık geçmişte kalan aralıkları at.
+            _intervals.RemoveAll(iv => iv.B <= start);
+            hits = _intervals.Where(iv => iv.A < end).ToArray();
+        }
+        if (hits.Length == 0) return 0;
+        int count = 0;
+        for (int i = 0; i < real; i++)
+        {
+            long idx = start + i;
+            double m = 0;
+            foreach (var (a, b) in hits)
+            {
+                // Kenarlarda kısa yumuşak geçiş: tık sesi olmasın.
+                double ramp = Math.Clamp(Math.Min(idx - a, (double)b - idx) / _fade, 0, 1);
+                if (ramp > m) m = ramp;
+            }
+            if (m <= 0) continue;
+            mono[i] = (float)(mono[i] * (1 - m) + Replacement(idx) * m);
+            count++;
+        }
+        return count;
+    }
+}
+
+/// <summary>Ayarlardan <see cref="Censor"/> üretir; hatalı ayarda bip'e döner.</summary>
+public static class CensorFactory
+{
+    public static Censor Create(AppConfig cfg, Action<string> log)
+    {
+        var mode = cfg.CensorMode switch
+        {
+            "beep" => CensorMode.Beep,
+            "silence" => CensorMode.Silence,
+            "sound" => CensorMode.Sound,
+            _ => (CensorMode?)null,
+        };
+        float[]? sound = null;
+        if (mode is null)
+        {
+            log($"UYARI: Bilinmeyen sansür modu '{cfg.CensorMode}'. Bip kullanılacak.");
+            mode = CensorMode.Beep;
+        }
+        else if (mode == CensorMode.Sound)
+        {
+            try { sound = WavReader.Load(cfg.CensorSound, cfg.SampleRate); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                log($"UYARI: Sansür ses dosyası okunamadı ({e.Message}). Bip kullanılacak.");
+                mode = CensorMode.Beep;
+            }
+        }
+        return new Censor(cfg.SampleRate, cfg.PadMs, cfg.BeepHz, (float)cfg.BeepVolume, mode: mode.Value, sound: sound);
+    }
+}

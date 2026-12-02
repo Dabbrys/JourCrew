@@ -2,7 +2,7 @@ name: Windows exe
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ccr-*"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -15,45 +15,62 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-dotnet@v4
         with:
-          python-version: "3.12"
-
-      - name: Paketleri kur
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller pytest
+          dotnet-version: "8.0.x"
 
       - name: Testler
-        run: python -m pytest -q
-
-      - name: Içe aktarma kontrolü
-        run: python -c "import vosk, soundcard, sansur.gui, sansur.app; print('ok')"
+        run: dotnet test tests/YayinSansuru.Tests -c Release
 
       - name: Exe derle
         run: >
-          pyinstaller --noconfirm --onefile --windowed
-          --name YayinSansuru
-          --collect-all vosk
-          --collect-all soundcard
-          YayinSansuru.py
+          dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o dist
+
+      - name: Görüntü shader'ı derleniyor mu?
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\JourCensored.exe -ArgumentList "--shader-selftest" -Wait -PassThru
+          Get-Content dist\selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "Shader derlenemedi"; exit 1 }
+          Remove-Item dist\selftest.txt
+
+      - name: Whisper Windows'ta çalışıyor mu?
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin -OutFile ggml-base-q5_1.bin
+          $p = Start-Process dist\JourCensored.exe -ArgumentList "--whisper-selftest","$PWD\ggml-base-q5_1.bin","$PWD\tests\data\tr-ornek.wav" -Wait -PassThru
+          Get-Content dist\selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "Whisper self-test basarisiz (kod $($p.ExitCode))"; exit 1 }
+          Remove-Item dist\selftest.txt
 
       - name: Exe başlıyor mu?
         shell: pwsh
         run: |
-          $p = Start-Process dist\YayinSansuru.exe -PassThru
+          $p = Start-Process dist\JourCensored.exe -PassThru
           Start-Sleep -Seconds 15
           if ($p.HasExited) { Write-Error "Exe acilir acilmaz kapandi (kod $($p.ExitCode))"; exit 1 }
           Stop-Process -Id $p.Id -Force
           Write-Host "Exe 15 sn boyunca acik kaldi."
 
+      # Whisper'ın yerel dosyaları (runtimes/) tek exe'ye girmez: exe + runtimes birlikte dağıtılır.
+      - name: Zip
+        shell: pwsh
+        run: |
+          Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
+          Remove-Item dist\config.json, dist\yasakli_kelimeler.txt -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist\* -DestinationPath JourCensored.zip
+          Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
+
       - uses: actions/upload-artifact@v4
         with:
-          name: YayinSansuru
-          path: dist/YayinSansuru.exe
+          name: JourCensored
+          path: dist/
 
       - name: Sürüm yayınla
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/YayinSansuru.exe
+          name: Jour Censored ${{ github.ref_name }}
+          files: JourCensored.zip
