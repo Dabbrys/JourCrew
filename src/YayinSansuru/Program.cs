@@ -20,8 +20,7 @@ static class Program
             return 0;
         }
         ApplicationConfiguration.Initialize();
-        Application.ThreadException += (_, e) =>
-            MessageBox.Show(e.Exception.Message, "Beklenmeyen hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        CrashGuard.Install(); // kayıt dosyası + beklenmeyen hatalar (çökmeden önce)
         bool tray = args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
         Application.Run(new MainForm(tray));
         return 0;

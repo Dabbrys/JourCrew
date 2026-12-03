@@ -222,6 +222,7 @@ public sealed class MainForm : Form
             Log("UYARI: Son güncelleme dosyaları kopyalayamadı (antivirüs veya yazma izni). Program eski/karışık sürümde olabilir: " +
                 "GitHub'dan zip'i indirip elle çıkarın. Ayrıntı: %TEMP%\\JourCensoredUpdate\\robocopy.log");
         if (_cfg.CheckUpdates) _ = CheckUpdateLater();
+        ReportPreviousCrash();
         _ = Handle; // gizli açılışta da BeginInvoke çalışsın
         if (_cfg.AutoStart) BeginInvoke(StartAll);
     }
@@ -1113,6 +1114,7 @@ public sealed class MainForm : Form
         }
         SaveWords();
         _starting = true;
+        CrashGuard.MarkSession("başlatılıyor (" + (SelectedEngine == "whisper" ? $"Whisper {SelectedWhisperModel}, {(_wGpu.Checked ? "ekran kartı" : "işlemci")}" : "Vosk") + $", kaynak {_cfg.CaptureTarget})");
         _startBtn.Enabled = false;
         _status.Set("Başlatılıyor…", StatusPill.State.Busy);
         _asrMs = _asrRecMs = null;
@@ -1189,6 +1191,7 @@ public sealed class MainForm : Form
         _startBtn.Kind = RoundButton.Style.Neutral;
         UpdateDashboard();
         _tray.Text = "Jour Censored — YAYINDA";
+        CrashGuard.MarkSession("yayında (" + (_cfg.AsrEngine == "vosk" ? "Vosk" : $"Whisper {_cfg.WhisperModel}") + ")");
         Log("Çalışıyor. Live Studio'da Pencere yakalama → \"" + DelayedVideo.WindowTitle + "\" seçili olmalı.");
     }
 
@@ -1213,6 +1216,7 @@ public sealed class MainForm : Form
     private void OnStopped()
     {
         _starting = false;
+        if (!_exiting) CrashGuard.MarkSession("açık (durdu)");
         _statMic.Value = 0;
         _startBtn.Text = StartText;
         _startBtn.Enabled = true;
@@ -1301,7 +1305,11 @@ public sealed class MainForm : Form
     }
 
     // ------------------------------------------------------------------ kayıt
-    public void Log(string msg) => _logQ.Enqueue(msg); // her iş parçacığından güvenli
+    public void Log(string msg)
+    {
+        _logQ.Enqueue(msg); // her iş parçacığından güvenli
+        CrashGuard.Write(msg); // program çökse de dosyada kalsın
+    }
 
     private static readonly System.Text.RegularExpressions.Regex AsrSpeed =
         new(@"pencere başına (\d+) ms.*gecikme: (\d+) ms", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -1429,6 +1437,18 @@ public sealed class MainForm : Form
                      : new(false, "Yayın Görüntüsü gizli değil", "Gizleyin (yoksa sonsuz ayna)", PVideo));
         _checklist.SetItems(items);
         UpdateLiveStats();
+    }
+
+    /// <summary>Önceki oturum çöktüyse kayda yazar ve bir kez söyler; sonra bu oturumun işaretini koyar.</summary>
+    private void ReportPreviousCrash()
+    {
+        var lines = CrashGuard.PreviousCrash();
+        CrashGuard.MarkSession("açık");
+        if (lines is null) return;
+        foreach (var l in lines) Log(l.StartsWith(' ') ? l : "UYARI: " + l);
+        Log($"  Kayıt dosyası: {CrashGuard.LogFile}");
+        Shown += (_, _) => BeginInvoke(() => Warn("Önceki oturum",
+            lines[0] + "\n\nAyrıntılar Kayıt sayfasında. Tekrarlarsa Kayıt → \"Kaydı kopyala\" ile gönderin.", _startHidden, PLog));
     }
 
     // ------------------------------------------------------------------ sihirbaz
@@ -1585,6 +1605,7 @@ public sealed class MainForm : Form
         _poller?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
+        CrashGuard.EndSession();
         base.OnFormClosing(e);
     }
 }

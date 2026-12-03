@@ -107,7 +107,7 @@ public static class Updater
             .AppendLine(":wait")
             .AppendLine($"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)")
             // Antivirüs dosyayı kısa süre kilitleyebilir: 30 kez dene. 8 ve üstü robocopy hatasıdır.
-            .AppendLine($"robocopy \"{unpacked}\" \"{appDir}\" /E /R:30 /W:1 /XF config.json yasakli_kelimeler.txt izinli_kelimeler.txt /XD models /NP /LOG:\"{Path.Combine(work, "robocopy.log")}\"")
+            .AppendLine($"robocopy \"{unpacked}\" \"{appDir}\" /E /R:30 /W:1 /XF config.json yasakli_kelimeler.txt izinli_kelimeler.txt /XD models logs /NP /LOG:\"{Path.Combine(work, "robocopy.log")}\"")
             .AppendLine($"if errorlevel 8 echo hata> \"{FailedMarker}\"")
             .AppendLine($"start \"\" \"{Path.Combine(appDir, "JourCensored.exe")}\"")
             .ToString();

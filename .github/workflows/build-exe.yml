@@ -69,6 +69,8 @@ jobs:
           New-Item -ItemType Directory -Force shots | Out-Null
           foreach ($k in $pages.Keys) {
             $env:JC_PAGE = $pages[$k]
+            # Önceki açılış zorla kapatıldı: "önceki oturum çöktü" uyarısı görüntüye girmesin.
+            Remove-Item dist\logs\oturum.txt -ErrorAction SilentlyContinue
             $p = Start-Process dist\JourCensored.exe -PassThru
             Start-Sleep -Seconds 8
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -86,6 +88,7 @@ jobs:
         run: |
           Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
           Remove-Item dist\config.json, dist\yasakli_kelimeler.txt, dist\izinli_kelimeler.txt -ErrorAction SilentlyContinue
+          Remove-Item dist\logs -Recurse -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path dist\* -DestinationPath JourCensored.zip
           Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
 
