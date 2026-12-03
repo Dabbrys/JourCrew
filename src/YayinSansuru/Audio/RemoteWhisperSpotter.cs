@@ -336,13 +336,20 @@ public sealed class RemoteWhisperSpotter : ISpotter
                     break;
                 case WorkerProtocol.Kind.Failed:
                     if (!_ready.IsSet) { _failure = m.Text; _ready.Set(); }
-                    else _owner.Failed?.Invoke(m.Text);
+                    else
+                    {
+                        // Çalışırken hata: işlemi kapat; çökme gibi yeniden başlatılır (üst üste olursa vazgeçilir).
+                        _owner._log($"HATA: Whisper: {m.Text}");
+                        Kill();
+                    }
                     break;
             }
         }
 
         private void OnExit()
         {
+            // Son satırlar (ör. hata mesajı) okunmadan karar verilmesin: çıktı akışının bitmesini bekle.
+            try { _p.WaitForExit(); } catch { }
             if (!_ready.IsSet)
             {
                 int code = SafeExitCode();
