@@ -497,7 +497,17 @@ public sealed class MainForm : Form
         var clearLog = new Button { Text = "Kaydı temizle", AutoSize = true, Dock = DockStyle.Right };
         clearLog.Click += (_, _) => _log.Clear();
         var logBar = new Panel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 10, 0, 0) };
+        var copyLog = new Button { Text = "Kaydı kopyala", AutoSize = true, Dock = DockStyle.Right };
+        copyLog.Click += (_, _) =>
+        {
+            // Sorun bildirmek için: kayıt + sürüm + Windows bilgisi panoya.
+            var text = $"Jour Censored {typeof(MainForm).Assembly.GetName().Version?.ToString(3)} · {Environment.OSVersion.VersionString}\r\n{_log.Text}";
+            try { Clipboard.SetText(text); if (_audio is null) _status.Set("Kayıt panoya kopyalandı", StatusPill.State.Idle); }
+            catch (Exception ex) { Log($"UYARI: Panoya kopyalanamadı: {ex.Message}"); }
+        };
         logBar.Controls.Add(clearLog);
+        logBar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
+        logBar.Controls.Add(copyLog);
         logBody.Controls.Add(_log);
         logBody.Controls.Add(logBar);
         AddPage(PLog, Page(PLog, "Programın yaptığı her şey; [BİP] satırları sansürlenen kelimeler", logBody));
@@ -546,7 +556,7 @@ public sealed class MainForm : Form
         micCard.Resize += (_, _) => _statMic.Width = Math.Max(40, micCard.ClientSize.Width - micCard.Padding.Horizontal - 2);
         stats.Controls.Add(micCard, 0, 0);
         stats.Controls.Add(StatCard(Caption("Bu yayında bip"), _statBeeps, _statBeepSub), 1, 0);
-        stats.Controls.Add(StatCard(Caption("Görüntü"), _statFps, _statFpsSub), 2, 0);
+        stats.Controls.Add(StatCard(Caption("Yayına giden görüntü"), _statFps, _statFpsSub), 2, 0);
         stats.Controls.Add(StatCard(Caption("Tanıma hızı"), _statAsr, _statAsrSub), 3, 0);
 
         // hazırlık / hızlı ayarlar / son olaylar
@@ -1294,8 +1304,19 @@ public sealed class MainForm : Form
         SetColor(_statMicSub, a?.Muted == true ? Theme.Warn : Theme.Muted);
         SetText(_statBeeps, (a?.Beeps ?? _lastBeeps).ToString());
         SetText(_statBeepSub, _lastBeepAt is DateTime t ? $"son: {Ago(DateTime.Now - t)}" : "henüz yok");
-        SetText(_statFps, v is null ? "—" : $"{v.CapturedFps:0} fps");
-        SetText(_statFpsSub, $"{(_res.SelectedIndex == 1 ? "720p" : _res.SelectedIndex == 2 ? "kaynak boyutu" : "1080p")} · {_delay.Value / 1000m:0.0} sn gecikme");
+        SetText(_statFps, v is null ? "—" : $"{v.RenderFps:0} fps");
+        if (v is null)
+        {
+            SetColor(_statFpsSub, Theme.Muted);
+            SetText(_statFpsSub, $"{(_res.SelectedIndex == 1 ? "720p" : _res.SelectedIndex == 2 ? "kaynak boyutu" : "1080p")} · {_delay.Value / 1000m:0.0} sn gecikme");
+        }
+        else
+        {
+            // Yakalanan ve pencereye çizilen ayrı: çizim düşükse yayın takılır.
+            bool slow = v.RenderFps > 0 && v.RenderFps < _cfg.Fps * 0.8;
+            SetText(_statFpsSub, $"oyundan alınan {v.CapturedFps:0} fps" + (v.AdapterName.Length > 0 ? $" · {v.AdapterName}" : ""));
+            SetColor(_statFpsSub, slow ? Theme.Warn : Theme.Muted);
+        }
         if (_asrMs is int ms && _asrRecMs is int rec)
         {
             SetText(_statAsr, $"{ms} ms");

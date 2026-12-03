@@ -129,6 +129,24 @@ public class ShortcutTests
     }
 
     [Fact]
+    public void WindowPlacement_HiddenKeepsOnePixelOnRightmostMonitor()
+    {
+        // İki monitör: -1920..0 ve 0..1920. En sağdaki monitörün sağ kenarı 1920, üstü 0.
+        var mons = new[] { (Left: -1920, Top: 0, Right: 0, Bottom: 1080), (Left: 0, Top: 0, Right: 1920, Bottom: 1080) };
+        var (x, y) = WindowPlacement.Peek(mons);
+        Assert.Equal(1919, x); // 1 piksel monitörde kalır: Windows pencereyi o monitörün yenilemesiyle çizer
+        Assert.Equal(0, y);
+    }
+
+    [Fact]
+    public void WindowPlacement_PeekPicksMonitorTouchingVirtualRightEdge()
+    {
+        // Sağdaki monitör daha aşağıda başlıyor.
+        var mons = new[] { (Left: 0, Top: 0, Right: 2560, Bottom: 1440), (Left: 2560, Top: 300, Right: 4480, Bottom: 1380) };
+        Assert.Equal((4479, 300), WindowPlacement.Peek(mons));
+    }
+
+    [Fact]
     public void WindowPlacement_OffScreenIsOutsideVirtualScreen()
     {
         // Sol monitör negatif koordinatlı: sanal ekran -1920..1920

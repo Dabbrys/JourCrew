@@ -77,7 +77,7 @@ Oyunu **kenarlıksız pencere** (borderless / windowed fullscreen) modunda çal�
 3. Live Studio'nun **oyun sesi / masaüstü sesi / sistem sesi** yakalamasını **kapatın**. Yoksa oyun sesi iki kez (biri gecikmesiz) gider.
 4. Live Studio'da başka bir **oyun yakalama, ekran yakalama veya gerçek mikrofon** kaynağı **olmamalı**. Olursa sansürsüz ses ya da gecikmesiz görüntü yayına sızar.
 
-**Yayın Görüntüsü** penceresi açık kalmalıdır: oyunun arkasında kalabilir ama **simge durumuna küçültülemez** (küçültülürse program onu geri açar). Ekranda görmek istemiyorsanız üst çubuktaki **Görüntüyü gizle** düğmesi (ya da kısayolu) pencereyi bütün monitörlerin dışına taşır; pencere açık kalır ve Live Studio yakalamaya devam etmelidir. **Görüntüyü göster** geri getirir. İkinci monitörünüz varsa pencereyi oraya koymak en rahatıdır. Pencerenin yeri bir sonraki açılışta hatırlanır.
+**Yayın Görüntüsü** penceresi açık kalmalıdır: oyunun arkasında kalabilir ama **simge durumuna küçültülemez** (küçültülürse program onu geri açar). Ekranda görmek istemiyorsanız üst çubuktaki **Görüntüyü gizle** düğmesi (ya da kısayolu) pencereyi en sağdaki monitörün kenarına itip bütün pencerelerin arkasına gönderir (yalnızca 1 piksel ekranda kalır; tamamen dışarıda kalınca Windows onu yavaş çizip yayında fps düşüyordu); pencere açık kalır ve Live Studio yakalamaya devam etmelidir. **Görüntüyü göster** geri getirir. İkinci monitörünüz varsa pencereyi oraya koymak en rahatıdır. Pencerenin yeri bir sonraki açılışta hatırlanır.
 
 Pencere ekrana sığacak boyutta açılır. Live Studio pencereyi göründüğü boyutta yakalar; pencere ne kadar büyükse yayın o kadar net olur, ikinci monitörde tam boyuta büyütebilirsiniz.
 

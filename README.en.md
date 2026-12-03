@@ -79,7 +79,7 @@ Run the game in **borderless window** (windowed fullscreen) mode. Exclusive full
 3. **Turn off** Live Studio's own **game / desktop / system audio** capture. Otherwise game audio goes out twice (once without delay).
 4. Live Studio must have **no other game capture, screen capture or real microphone** source. Otherwise uncensored audio or undelayed video leaks onto the stream.
 
-The **Yayın Görüntüsü** window must stay open: it can sit behind the game but **must not be minimised** (the program restores it if it is). If you don't want to see it, the **Görüntüyü gizle** (Hide view) button in the top bar (or its hotkey) moves the window off all monitors; it stays open and Live Studio should keep capturing it. **Görüntüyü göster** (Show view) brings it back. If you have a second monitor, putting the window there is easiest. The window position is remembered.
+The **Yayın Görüntüsü** window must stay open: it can sit behind the game but **must not be minimised** (the program restores it if it is). If you don't want to see it, the **Görüntüyü gizle** (Hide view) button in the top bar (or its hotkey) pushes the window to the right edge of the rightmost monitor and behind all windows (only 1 pixel stays on screen; fully off-screen, Windows drew it slowly and the stream fps dropped); it stays open and Live Studio should keep capturing it. **Görüntüyü göster** (Show view) brings it back. If you have a second monitor, putting the window there is easiest. The window position is remembered.
 
 The window opens sized to fit your screen. Live Studio captures the window at its visible size, so the bigger the window, the sharper the stream; on a second monitor you can make it full size.
 
