@@ -34,7 +34,7 @@ public sealed class WhisperSpotter : ISpotter
     private readonly SlidingWindow _window;
     private readonly HitDeduper _dedup = new();
     private readonly Thread? _thread;
-    private readonly long _stepSamples;
+    private long _stepSamples; // ekran kartında ilk ölçümden sonra işlem süresine göre uzar
     private volatile bool _stop;
     private long _procStartTicks; // 0 = şu an pencere işlenmiyor
     private int _windows;
@@ -277,9 +277,17 @@ public sealed class WhisperSpotter : ISpotter
         if (_windows < 7) return;
         _speedReported = true;
         double avgMs = _procSum / (_windows - 2) * 1000;
+        double oldStep = _stepSamples / (double)Rate;
+        if (OnGpu)
+        {
+            // Pencereler arka arkaya işlenirse kart hiç boşalmaz ve oyunun fps'i düşer.
+            _stepSamples = (long)(Rate * WhisperPacing.GpuStepSeconds(avgMs / 1000));
+        }
         double stepMs = _stepSamples * 1000.0 / Rate;
         int rec = LatencyBudget.RecommendedDelayMs(stepMs, avgMs);
         _log($"Whisper pencere başına {avgMs:0} ms ({Description}). Önerilen en düşük gecikme: {rec} ms.");
+        if (OnGpu && Math.Abs(stepMs / 1000 - oldStep) > 0.01)
+            _log($"Whisper {stepMs / 1000:0.0} sn'de bir dinliyor (ekran kartının ~%{WhisperPacing.GpuDuty * 100:0}'ı; kalanı oyuna).");
         if (_delayMs > 0 && _delayMs < rec)
             _log($"UYARI: Gecikme {_delayMs} ms; Whisper bu hızda küfrün başını kaçırabilir. Ses sekmesinden gecikmeyi en az {rec} ms yapın " +
                  "(Görüntü gecikmesi otomatik uyar) ya da daha hızlı model seçin.");
