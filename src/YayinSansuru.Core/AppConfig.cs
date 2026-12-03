@@ -34,6 +34,8 @@ public sealed class AppConfig
     // --- Tanıma ------------------------------------------------------------
     [JsonPropertyName("model_path")] public string ModelPath { get; set; } = "models/vosk-model-small-tr-0.3";
     [JsonPropertyName("words_file")] public string WordsFile { get; set; } = "yasakli_kelimeler.txt";
+    /// <summary>İzin verilen kelimeler: yasaklı listeye takılsa da bip'lenmez (ör. götür*, ama).</summary>
+    [JsonPropertyName("allow_file")] public string AllowFile { get; set; } = "izinli_kelimeler.txt";
     /// <summary>Yalnızca listedeki kelimeleri ara (daha isabetli).</summary>
     [JsonPropertyName("grammar_mode")] public bool GrammarMode { get; set; } = true;
 

@@ -127,6 +127,7 @@ public sealed class MainForm : Form
 
     // Kelimeler
     private readonly TextBox _words = new() { Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font("Consolas", 11) };
+    private readonly TextBox _allow = new() { Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font("Consolas", 11) };
     private readonly Label _wordsInfo = new() { AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(6, 6, 0, 0) };
 
     // Kayıt
@@ -462,7 +463,19 @@ public sealed class MainForm : Form
         var kel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         kel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         kel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        kel.Controls.Add(_words, 0, 0);
+        // Solda yasaklı, sağda izin verilen kelimeler.
+        var lists = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty };
+        lists.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62));
+        lists.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+        lists.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        lists.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        lists.Controls.Add(new Label { Text = "Yasaklı (bip yapılır)", AutoSize = true, Font = Theme.Strong, Margin = new Padding(0, 0, 0, 6) }, 0, 0);
+        lists.Controls.Add(new Label { Text = "İzin verilen (bip yapılmaz)", AutoSize = true, Font = Theme.Strong, Margin = new Padding(10, 0, 0, 6) }, 1, 0);
+        _words.Margin = new Padding(0);
+        _allow.Margin = new Padding(10, 0, 0, 0);
+        lists.Controls.Add(_words, 0, 1);
+        lists.Controls.Add(_allow, 1, 1);
+        kel.Controls.Add(lists, 0, 0);
         var saveW = new Button { Text = "Kaydet", AutoSize = true };
         var checkW = new Button { Text = "Model sözlüğünde kontrol et", AutoSize = true };
         var addDefault = new Button { Text = "Hazır Türkçe küfür listesini ekle", AutoSize = true };
@@ -470,10 +483,11 @@ public sealed class MainForm : Form
         saveW.Click += (_, _) => SaveWords();
         checkW.Click += (_, _) => CheckWords();
         _words.TextChanged += (_, _) => CountWords();
+        _allow.TextChanged += (_, _) => CountWords();
         var wordsBar = Flow(saveW, addDefault, checkW, _wordsInfo);
         wordsBar.Margin = new Padding(0, 10, 0, 0);
         kel.Controls.Add(wordsBar, 0, 1);
-        AddPage(PWords, Page(PWords, "Her satıra bir kelime. Ekli halleri de yakalamak için kökün sonuna * koyun (ör. kelime*).", kel));
+        AddPage(PWords, Page(PWords, "Her satıra bir kelime; ekli halleri için kökün sonuna * koyun (ör. kelime*). Masum kelimeleri (götür*, ama) sağa yazın.", kel));
 
         // Kısayollar
         var keys = Grid();
@@ -909,20 +923,25 @@ public sealed class MainForm : Form
     private void LoadWords()
     {
         _words.Text = File.ReadAllText(_cfg.WordsFile).Replace("\r\n", "\n").Replace("\n", "\r\n");
+        _allow.Text = File.Exists(_cfg.AllowFile)
+            ? File.ReadAllText(_cfg.AllowFile).Replace("\r\n", "\n").Replace("\n", "\r\n")
+            : "# Buraya yazılan kelimeler yasaklı listeye takılsa da bip'lenmez.\r\n# Ör. götür*  (göt* yasakken götürmek serbest)\r\n";
         CountWords();
     }
 
     private void SaveWords()
     {
         File.WriteAllText(_cfg.WordsFile, _words.Text);
+        File.WriteAllText(_cfg.AllowFile, _allow.Text);
         CountWords();
         if (_audio is not null) _wordsInfo.Text += " — etkin olması için Durdur → Başlat yapın.";
     }
 
     private void CountWords()
     {
-        _wordCount = new WordList(_words.Lines).Count;
-        _wordsInfo.Text = $"{_wordCount} kayıt";
+        var list = new WordList(_words.Lines, _allow.Lines);
+        _wordCount = list.Count;
+        _wordsInfo.Text = $"{_wordCount} yasaklı, {list.AllowCount} izinli kayıt";
         if (_page == PHome) UpdateDashboard();
     }
 

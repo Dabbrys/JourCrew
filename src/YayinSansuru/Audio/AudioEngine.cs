@@ -65,7 +65,7 @@ public sealed class AudioEngine : IDisposable
         _gameFifo = new DelayFifo(2, target, tol);
         _censor = CensorFactory.Create(cfg, log);
         _decimator = new Decimator(_rate / ISpotter.Rate);
-        _words = WordList.FromFile(cfg.WordsFile);
+        _words = WordList.FromFiles(cfg.WordsFile, cfg.AllowFile);
         if (_words.Count == 0) throw new InvalidOperationException("Yasaklı kelime listesi boş.");
     }
 

@@ -80,7 +80,7 @@ jobs:
         shell: pwsh
         run: |
           Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
-          Remove-Item dist\config.json, dist\yasakli_kelimeler.txt -ErrorAction SilentlyContinue
+          Remove-Item dist\config.json, dist\yasakli_kelimeler.txt, dist\izinli_kelimeler.txt -ErrorAction SilentlyContinue
           Compress-Archive -Path dist\* -DestinationPath JourCensored.zip
           Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
 
