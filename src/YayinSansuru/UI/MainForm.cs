@@ -248,7 +248,7 @@ public sealed class MainForm : Form
         g.SetColumnSpan(l, 3);
     }
 
-    private static Label Hint(string text) => new() { Text = text, AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(6, 7, 0, 0) };
+    private static Label Hint(string text) => new() { Text = text, AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(6, 7, 0, 0), MaximumSize = new Size(520, 0) };
 
     private static Label Pct(TrackBar t)
     {
@@ -304,6 +304,8 @@ public sealed class MainForm : Form
         foreach (var (n, p) in _pages) p.Visible = n == name;
         _pagesHost.ResumeLayout();
         foreach (var (n, b) in _nav) b.Selected = n == name;
+        // Sayfa açılınca ilk kutu seçili (mavi) görünmesin: odak menü düğmesinde kalsın.
+        if (_nav.TryGetValue(name, out var navBtn)) ActiveControl = navBtn;
         if (name == PHome) UpdateDashboard();
     }
 
@@ -540,7 +542,7 @@ public sealed class MainForm : Form
 
         var quick = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         quick.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        Label QLabel(string t) => new() { Text = t, AutoSize = true, ForeColor = Theme.TextSoft, Margin = new Padding(0, 10, 0, 4) };
+        Label QLabel(string t) => new() { Text = t, AutoSize = true, ForeColor = Theme.TextSoft, Margin = new Padding(0, 8, 0, 3) };
         var delayHead = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, Height = 26, Margin = Padding.Empty };
         delayHead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         delayHead.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
