@@ -108,6 +108,9 @@ public sealed class MainForm : Form
     private readonly ComboBox _res = Combo();
     private readonly NumericUpDown _offset = Num(-AppConfig.MaxOffsetMs, AppConfig.MaxOffsetMs, 10);
     private readonly CheckBox _cursor = new() { Text = "Fare imlecini göster", AutoSize = true };
+    private readonly CheckBox _keepComp = new() { Text = "Akıcı yakalama (fare oynamadığında fps düşmesin)", AutoSize = true };
+    private Video.CompositionKeepAlive? _keepAlive;
+    private DateTime _lastFpsLog;
     private readonly Label _vram = new() { AutoSize = true, ForeColor = Theme.Muted };
     private readonly Label _monWarn = new() { AutoSize = true, ForeColor = Theme.Warn, MaximumSize = new Size(560, 0) };
 
@@ -434,6 +437,8 @@ public sealed class MainForm : Form
         Row(gor, "Çözünürlük", _res);
         Row(gor, "Görüntü ince ayarı (ms)", _offset, Hint("ses görüntüden önce geliyorsa azaltın, sonra geliyorsa artırın"));
         Row(gor, "", _cursor);
+        Row(gor, "", _keepComp, Hint("Oyun ekranı kaplayınca Windows ekranı çizmeyi bırakır; görüntü yalnız fare oynayınca akar. " +
+                                     "Bu seçenek her monitörün köşesine görünmez 1 piksel koyup Windows'u çizmeye zorlar."));
         Row(gor, "", _vram);
         Row(gor, "", Hint($"TikTok LIVE Studio: Kaynak ekle → Pencere yakalama → \"{DelayedVideo.WindowTitle}\".\n" +
                           "Oyunu \"kenarlıksız pencere\" modunda çalıştırın; tam ekran (exclusive) oyunlar yakalanamayabilir."));
@@ -740,6 +745,7 @@ public sealed class MainForm : Form
         _res.SelectedIndex = _cfg.VideoResolution switch { "720p" => 1, "source" => 2, _ => 0 };
         _offset.Value = Clamp(_offset, _cfg.VideoOffsetMs);
         _cursor.Checked = _cfg.ShowCursor;
+        _keepComp.Checked = _cfg.KeepComposition;
         _censorMode.SelectedIndex = _cfg.CensorMode switch { "silence" => 1, "sound" => 2, _ => 0 };
         _soundPath.Text = _cfg.CensorSound;
         _beepHz.Value = Clamp(_beepHz, _cfg.BeepHz);
@@ -778,6 +784,7 @@ public sealed class MainForm : Form
         c.VideoResolution = _res.SelectedIndex switch { 1 => "720p", 2 => "source", _ => "1080p" };
         c.VideoOffsetMs = (int)_offset.Value;
         c.ShowCursor = _cursor.Checked;
+        c.KeepComposition = _keepComp.Checked;
         c.CensorMode = _censorMode.SelectedIndex switch { 1 => "silence", 2 => "sound", _ => "beep" };
         c.CensorSound = _soundPath.Text.Trim();
         c.BeepHz = (double)_beepHz.Value;
@@ -1192,6 +1199,12 @@ public sealed class MainForm : Form
         _starting = false;
         // Yayın Görüntüsü'nün çizimi oyun yükünde ekran kartı sırası beklemesin (OBS de böyle yapar).
         SetProcessPriority(System.Diagnostics.ProcessPriorityClass.AboveNormal);
+        if (cfg.KeepComposition)
+        {
+            try { _keepAlive = new Video.CompositionKeepAlive(); }
+            catch (Exception e) { Log($"UYARI: Akıcı yakalama açılamadı: {e.Message}"); }
+        }
+        _lastFpsLog = DateTime.Now;
         audio.Stopped += () => TryUi(StopAll);
         video.Failed += _ => TryUi(StopAll);
         _startBtn.Text = StopText;
@@ -1216,6 +1229,8 @@ public sealed class MainForm : Form
         var (a, v) = (_audio, _video);
         _audio = null;
         _video = null;
+        _keepAlive?.Dispose();
+        _keepAlive = null;
         v?.Dispose(); // pencere: arayüz iş parçacığında
         // Ses + Whisper kapatma (yerel kod bitene kadar 5 sn'ye kadar sürebilir) arayüzü dondurmasın;
         // sonraki Başlat bunun bitmesini bekler (iki model aynı anda yüklenmesin).
@@ -1365,6 +1380,13 @@ public sealed class MainForm : Form
             _log.ScrollToCaret();
         }
         if (_page == PHome && Visible && WindowState != FormWindowState.Minimized) UpdateLiveStats();
+        // Sorun giderme: yayın sürerken 10 sn'de bir alınan/çizilen fps yalnız kayıt dosyasına.
+        if (_video is { } vid && (DateTime.Now - _lastFpsLog).TotalSeconds >= 10)
+        {
+            _lastFpsLog = DateTime.Now;
+            CrashGuard.Write($"  görüntü: oyundan alınan {vid.CapturedFps:0} fps, pencereye çizilen {vid.RenderFps:0} fps" +
+                             (_keepAlive is null ? "" : " (akıcı yakalama açık)"));
+        }
     }
 
     private static void SetText(Control c, string text) { if (c.Text != text) c.Text = text; }

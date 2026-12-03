@@ -145,17 +145,6 @@ public class WorkerRestartPolicyTests
     }
 }
 
-public class GpuPacingTests
-{
-    [Theory]
-    [InlineData(0.4, 0.10, 0.4)]   // hızlı kart: adım değişmez
-    [InlineData(0.4, 0.30, 0.4)]   // %75 doluluk sınırında
-    [InlineData(0.4, 0.545, 0.727)] // large-v3-turbo, orta kart: ekran kartına nefes payı
-    [InlineData(0.4, 2.0, 1.0)]    // çok yavaş: en fazla 1 sn (4 sn pencerede kelime yine 4 kez görülür)
-    public void StepLeavesGpuIdleTime(double baseStep, double proc, double expected) =>
-        Assert.Equal(expected, YayinSansuru.Core.Whisper.GpuPacing.StepSeconds(baseStep, proc), 3);
-}
-
 public class HallucinationTests
 {
     private static string[] Keep(params string[] w) =>

@@ -165,14 +165,14 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             using var dxgi = _device!.QueryInterface<IDXGIDevice>();
             try { dxgi.GPUThreadPriority = 7; } catch { /* yönetici izni gerektirebilir; önemli değil */ }
             using var adapter0 = dxgi.GetAdapter();
-            // Description1 (IDXGIAdapter1): eski Description bazı sürücülerde "overflow" hatası veriyordu
-            // (kart adı ve bellek okunamayınca bellek uyarısı da hiç çıkmıyordu). Sihirbaz bunu kullanıyor ve çalışıyor.
             using var adapter = adapter0.QueryInterface<IDXGIAdapter1>();
-            var d = adapter.Description1;
-            string vendor = d.VendorId switch { 0x10DE => "NVIDIA", 0x1002 => "AMD", 0x8086 => "Intel", _ => $"0x{d.VendorId:X4}" };
-            AdapterName = d.Description;
-            _log($"Görüntü ekran kartı: {d.Description} ({vendor}, {(long)d.DedicatedVideoMemory / 1048576} MB)");
-            return (long)d.DedicatedVideoMemory;
+            // Kütüphanenin Description/Description1 dönüşümü bu kullanıcıda "overflow" hatası verdi
+            // (kart adı ve belleği okunamayınca bellek uyarısı da çıkmıyordu): doğrudan Windows'tan oku.
+            var (name, vendorId, vram) = ReadAdapterDesc(adapter.NativePointer);
+            string vendor = vendorId switch { 0x10DE => "NVIDIA", 0x1002 => "AMD", 0x8086 => "Intel", _ => $"0x{vendorId:X4}" };
+            AdapterName = name;
+            _log($"Görüntü ekran kartı: {name} ({vendor}, {vram / 1048576} MB)");
+            return vram;
         }
         catch (Exception e)
         {
@@ -180,6 +180,31 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             CrashGuard.Write("  ayrıntı: " + e); // yığın izi yalnız dosyaya
             return 0;
         }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DxgiAdapterDesc1
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public uint VendorId, DeviceId, SubSysId, Revision;
+        public UIntPtr DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
+        public uint LuidLow;
+        public int LuidHigh;
+        public uint Flags;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int GetDesc1Fn(IntPtr self, out DxgiAdapterDesc1 desc);
+
+    /// <summary>IDXGIAdapter1::GetDesc1 (sanal tablo 10. sıra) doğrudan çağrılır.</summary>
+    private static (string Name, uint VendorId, long Vram) ReadAdapterDesc(IntPtr adapter1)
+    {
+        IntPtr vtbl = Marshal.ReadIntPtr(adapter1);
+        var fn = Marshal.GetDelegateForFunctionPointer<GetDesc1Fn>(Marshal.ReadIntPtr(vtbl, 10 * IntPtr.Size));
+        int hr = fn(adapter1, out var d);
+        if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+        ulong vram = d.DedicatedVideoMemory.ToUInt64();
+        return (d.Description ?? "", d.VendorId, vram > long.MaxValue ? long.MaxValue : (long)vram);
     }
 
     /// <summary>Hazırlanmış kaynak: pencere veya monitör (Windows ekran yakalaması).</summary>

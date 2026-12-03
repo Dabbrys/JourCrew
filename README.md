@@ -112,6 +112,7 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 
 ## Sorun giderme
 
+- **Görüntü yalnız fare oynayınca akıcı**: Oyun ekranı kaplayınca Windows ekranı çizmeyi bırakır (özellikle yüksek Hz monitörlerde). **Görüntü → Akıcı yakalama** açık olmalı (varsayılan açık): her monitörün köşesine görünmez 1 piksel koyup Windows'u çizmeye zorlar.
 - **Program kapandı / çöktü**: Whisper ayrı bir işlemde çalışır; ekran kartı sürücüsü veya Whisper çökerse program kapanmaz. Mikrofon güvenlik için kısa süre susturulur, Whisper yeniden başlar (ekran kartında üst üste çökerse işlemciye geçer) ve Kayıt'ta `Whisper işlemi beklenmedik şekilde kapandı` yazar. Program yine de kapanırsa bir sonraki açılışta nedenini (Windows'un kaydıyla birlikte) Kayıt sayfasında gösterir. **Kayıt → Kayıt klasörünü aç**'taki `jourcensored.log` ve `cokme-*.txt` dosyalarını gönderin.
 - **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` uyarısı**: Kelime (ya da başı) yayına çıktıktan sonra yakalandı. Gecikmeyi **Kayıt**'ta yazan önerilen değere çıkarın veya daha hızlı Whisper modeli seçin.
 - **Kelime yakalanmıyor**: **Sansür → Duyulan konuşmayı Kayıt'a yaz**'ı açıp Başlat'a basın. Kayıt'ta `Duyulan: ...` satırları Whisper'ın ne duyduğunu gösterir (listede olanlar `[köşeli]`). Kelime farklı yazılıyorsa o yazılışı ya da kökünü (`*` ile) listeye ekleyin. Net ve normal hızda konuşmak isabeti artırır.
