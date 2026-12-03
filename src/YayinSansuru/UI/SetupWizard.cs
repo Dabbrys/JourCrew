@@ -250,7 +250,7 @@ public sealed class SetupWizard : Form
     {
         _model.Items.AddRange(AppConfig.WhisperModels.Select(WhisperModels.Label).Cast<object>().ToArray());
         string gpuName = "";
-        bool discrete = false;
+        bool discrete = false, strong = false;
         try
         {
             using var a = D3D.HighPerformanceAdapter();
@@ -259,16 +259,19 @@ public sealed class SetupWizard : Form
                 var d = a.Description1;
                 gpuName = d.Description;
                 discrete = d.VendorId is 0x10DE or 0x1002 && (long)d.DedicatedVideoMemory >= 3L << 30;
+                // En büyük model kartı oyun + yayın görüntüsüyle paylaşır; orta kartta (ör. 8 GB) yayın fps'i oynuyordu.
+                strong = discrete && (ulong)d.DedicatedVideoMemory >= 10UL << 30;
             }
         }
         catch { }
         // Ekran kartı varsa önerilen model; yoksa hızlı model. Daha önce seçilmiş/indirilmiş model varsa o kalır.
-        string pick = WhisperModels.IsDownloaded(_base, _cfg.WhisperModel) ? _cfg.WhisperModel : discrete ? "large-v3-turbo" : "base";
+        string pick = WhisperModels.IsDownloaded(_base, _cfg.WhisperModel) ? _cfg.WhisperModel : strong ? "large-v3-turbo" : discrete ? "small" : "base";
         _model.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, pick));
         _gpu.Checked = _cfg.WhisperGpu;
         _gpuInfo.Text = gpuName.Length == 0
             ? "Ekran kartı bilgisi okunamadı."
-            : discrete ? $"Ekran kartı: {gpuName}. \"Çok iyi\" model önerilir; gecikme 2000 ms."
+            : strong ? $"Ekran kartı: {gpuName}. {WhisperModels.Label("large-v3-turbo")} önerilir; gecikme 3000 ms."
+            : discrete ? $"Ekran kartı: {gpuName}. {WhisperModels.Label("small")} önerilir (oyun ve yayın görüntüsüne ekran kartında yer kalsın); gecikme 3000 ms."
                        : $"Ekran kartı: {gpuName}. Güçlü ayrı ekran kartı görünmüyor: \"Hızlı\" model ve 3000 ms gecikme önerilir.";
         UpdateModelState();
     }
@@ -306,7 +309,7 @@ public sealed class SetupWizard : Form
         _source.Items.AddRange(_sources.Select(s => (object)s.Label).ToArray());
         int idx = -1;
         for (int i = 0; i < _sources.Count; i++) if (_sources[i].Value == _cfg.CaptureTarget) idx = i;
-        if (idx < 0) idx = _sources.ToList().FindIndex(s => s.Value.StartsWith("game:", StringComparison.Ordinal));
+        if (idx < 0) idx = _sources.ToList().FindIndex(s => s.Value.StartsWith("monitor:", StringComparison.Ordinal));
         if (idx < 0 && _sources.Count > 0) idx = 0;
         _source.SelectedIndex = idx;
         _hide.Checked = _cfg.VideoWindowHidden;

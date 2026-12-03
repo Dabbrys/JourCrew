@@ -34,7 +34,9 @@ public sealed class WhisperSpotter : ISpotter
     private readonly SlidingWindow _window;
     private readonly HitDeduper _dedup = new();
     private readonly Thread? _thread;
-    private readonly long _stepSamples;
+    private long _stepSamples;
+    private readonly long _baseStepSamples;
+    private double _procEma = -1;
     private volatile bool _stop;
     private long _procStartTicks; // 0 = şu an pencere işlenmiyor
     private int _windows;
@@ -133,7 +135,7 @@ public sealed class WhisperSpotter : ISpotter
             throw;
         }
 
-        _stepSamples = (long)(Rate * (OnGpu ? 0.4 : 0.5)); // işlemcide aralığı asıl işlem süresi belirler
+        _stepSamples = _baseStepSamples = (long)(Rate * (OnGpu ? 0.4 : 0.5)); // işlemcide aralığı asıl işlem süresi belirler
         WindowSeconds = OnGpu ? GpuWindowSec : CpuWindowSec;
         _window = new SlidingWindow(Rate, WindowSeconds);
         Description = $"Whisper {Path.GetFileNameWithoutExtension(modelPath).Replace("ggml-", "")} " +
@@ -215,7 +217,10 @@ public sealed class WhisperSpotter : ISpotter
         foreach (var seg in _processor.ProcessAsync(window).ToBlockingEnumerable())
             foreach (var t in seg.Tokens)
                 points.Add((t.Text ?? "", t.DtwTimestamp / 100.0));
-        return TokenWords.Join(TokenWords.FromPoints(points, windowSec), windowSec);
+        var words = TokenWords.Join(TokenWords.FromPoints(points, windowSec), windowSec);
+        // Sessizlikte uydurulan altyazı imzası ("Altyazı M.K.") boşuna bip çalmasın.
+        var keep = Hallucination.KeepMask(words.Select(w => w.Text).ToList());
+        return words.Where((_, i) => keep[i]).ToList();
     }
 
     private void Run()
@@ -234,7 +239,14 @@ public sealed class WhisperSpotter : ISpotter
                 List<TimedWord> words;
                 try { words = Recognize(win); }
                 finally { Interlocked.Exchange(ref _procStartTicks, 0); }
-                ReportSpeed(sw.Elapsed.TotalSeconds);
+                double took = sw.Elapsed.TotalSeconds;
+                if (OnGpu)
+                {
+                    // Ekran kartında: işlem uzunsa adımı açarak karta nefes payı bırak (oyun + yayın görüntüsü).
+                    _procEma = _procEma < 0 ? took : 0.8 * _procEma + 0.2 * took;
+                    _stepSamples = (long)(Rate * GpuPacing.StepSeconds(_baseStepSamples / (double)Rate, _procEma));
+                }
+                ReportSpeed(took);
                 double offset = start / (double)Rate;
                 if (_logTranscript)
                 {

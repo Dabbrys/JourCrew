@@ -891,6 +891,8 @@ public sealed class MainForm : Form
     private void FillSources()
     {
         string current = _source.SelectedIndex >= 0 ? _sourceValues[_source.SelectedIndex] : _cfg.CaptureTarget;
+        // Eski "Oyun yakalama" seçimi artık aynı ekranın Windows ekran yakalaması.
+        if (current.StartsWith("game:", StringComparison.Ordinal)) current = "monitor:" + current["game:".Length..];
         _source.Items.Clear();
         _sourceValues.Clear();
         try
@@ -904,20 +906,14 @@ public sealed class MainForm : Form
             for (int i = 0; i < mons.Count; i++)
             {
                 var name = mons[i].Name;
-                _source.Items.Add($"Oyun yakalama (tam ekran oyunlar dahil) — Ekran {i + 1} ({name.TrimStart('\\', '.')})");
-                _sourceValues.Add($"game:{name}");
-            }
-            for (int i = 0; i < mons.Count; i++)
-            {
-                var name = mons[i].Name;
-                _source.Items.Add($"Ekranın tamamı {i + 1} ({name.TrimStart('\\', '.')})");
+                _source.Items.Add($"Ekranın tamamı {i + 1} — tam ekran oyunlar dahil ({name.TrimStart('\\', '.')})");
                 _sourceValues.Add($"monitor:{name}");
             }
         }
         catch (Exception e) { Log($"Pencereler okunamadı: {e.Message}"); }
 
         int idx = _sourceValues.IndexOf(current);
-        foreach (var prefix in new[] { "monitor:", "game:" })
+        foreach (var prefix in new[] { "monitor:" })
         {
             if (idx >= 0 || !current.StartsWith(prefix, StringComparison.Ordinal)) continue;
             // Eski biçim ("monitor:0") veya ad değişmiş: aynı ekranı bul.
@@ -949,8 +945,7 @@ public sealed class MainForm : Form
         bool mon = v.StartsWith("monitor:", StringComparison.Ordinal) || v.StartsWith("game:", StringComparison.Ordinal);
         _monWarn.Text = mon
             ? $"Ekran yakalanıyor: \"{DelayedVideo.WindowTitle}\" penceresini GİZLEYİN (üst çubuk/kısayol) ya da başka monitöre koyun; " +
-              "yoksa görüntü kendini tekrar tekrar yakalar (sonsuz ayna)." +
-              (v.StartsWith("game:", StringComparison.Ordinal) ? "\nOyun yakalamada fare imleci görünmez." : "")
+              "yoksa görüntü kendini tekrar tekrar yakalar (sonsuz ayna)."
             : "";
     }
 
@@ -1195,6 +1190,8 @@ public sealed class MainForm : Form
         _audio = audio;
         _video = video;
         _starting = false;
+        // Yayın Görüntüsü'nün çizimi oyun yükünde ekran kartı sırası beklemesin (OBS de böyle yapar).
+        SetProcessPriority(System.Diagnostics.ProcessPriorityClass.AboveNormal);
         audio.Stopped += () => TryUi(StopAll);
         video.Failed += _ => TryUi(StopAll);
         _startBtn.Text = StopText;
@@ -1226,9 +1223,15 @@ public sealed class MainForm : Form
         OnStopped();
     }
 
+    private static void SetProcessPriority(System.Diagnostics.ProcessPriorityClass p)
+    {
+        try { using var me = System.Diagnostics.Process.GetCurrentProcess(); me.PriorityClass = p; } catch { }
+    }
+
     private void OnStopped()
     {
         _starting = false;
+        SetProcessPriority(System.Diagnostics.ProcessPriorityClass.Normal);
         if (!_exiting) CrashGuard.MarkSession("açık (durdu)");
         _statMic.Value = 0;
         _startBtn.Text = StartText;

@@ -144,3 +144,39 @@ public class WorkerRestartPolicyTests
         Assert.True(p.OnCrash(false, 40 * Min).Restart);
     }
 }
+
+public class GpuPacingTests
+{
+    [Theory]
+    [InlineData(0.4, 0.10, 0.4)]   // hızlı kart: adım değişmez
+    [InlineData(0.4, 0.30, 0.4)]   // %75 doluluk sınırında
+    [InlineData(0.4, 0.545, 0.727)] // large-v3-turbo, orta kart: ekran kartına nefes payı
+    [InlineData(0.4, 2.0, 1.0)]    // çok yavaş: en fazla 1 sn (4 sn pencerede kelime yine 4 kez görülür)
+    public void StepLeavesGpuIdleTime(double baseStep, double proc, double expected) =>
+        Assert.Equal(expected, YayinSansuru.Core.Whisper.GpuPacing.StepSeconds(baseStep, proc), 3);
+}
+
+public class HallucinationTests
+{
+    private static string[] Keep(params string[] w) =>
+        YayinSansuru.Core.Whisper.Hallucination.KeepMask(w).Select((k, i) => k ? w[i] : null).OfType<string>().ToArray();
+
+    [Fact]
+    public void SubtitleCreditInitialsAreDropped() =>
+        Assert.Equal(new[] { "Çeviri", "ve" }, Keep("Çeviri", "ve", "Altyazı", "M", "K"));
+
+    [Fact]
+    public void JoinedAndDottedInitialsAreDropped()
+    {
+        Assert.Empty(Keep("Altyazı", "MK"));
+        Assert.Empty(Keep("altyazı:", "M.K."));
+    }
+
+    [Fact]
+    public void RealSpeechIsKept() =>
+        Assert.Equal(new[] { "Sen", "MK" }, Keep("Sen", "MK"));
+
+    [Fact]
+    public void LongWordAfterAltyaziIsKept() =>
+        Assert.Equal(new[] { "Altyazı", "sikeyim" }, Keep("Altyazı", "sikeyim"));
+}
