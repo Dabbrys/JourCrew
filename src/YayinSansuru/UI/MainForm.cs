@@ -1385,6 +1385,7 @@ public sealed class MainForm : Form
         {
             _lastFpsLog = DateTime.Now;
             CrashGuard.Write($"  görüntü: oyundan alınan {vid.CapturedFps:0} fps, pencereye çizilen {vid.RenderFps:0} fps" +
+                             (vid.MonitorHz > 0 ? $", pencerenin monitörü {vid.MonitorHz:0} Hz, kaçan {vid.MissedPerSecond:0} kare/sn" : "") +
                              (_keepAlive is null ? "" : " (akıcı yakalama açık)"));
         }
     }
@@ -1412,7 +1413,11 @@ public sealed class MainForm : Form
         {
             // Yakalanan ve pencereye çizilen ayrı: çizim düşükse yayın takılır.
             bool slow = v.RenderFps > 0 && v.RenderFps < _cfg.Fps * 0.8;
-            SetText(_statFpsSub, $"oyundan alınan {v.CapturedFps:0} fps" + (v.AdapterName.Length > 0 ? $" · {v.AdapterName}" : ""));
+            // Çizim düşükken sebebi göster: oyundan az kare mi geliyor, ekran kartı mı yetişmiyor?
+            string why = !slow ? "" :
+                v.CapturedFps < _cfg.Fps * 0.8 ? " · oyun az kare veriyor" :
+                v.MissedPerSecond >= 3 ? " · ekran kartı yetişmiyor" : "";
+            SetText(_statFpsSub, $"oyundan alınan {v.CapturedFps:0} fps" + why + (v.AdapterName.Length > 0 ? $" · {v.AdapterName}" : ""));
             SetColor(_statFpsSub, slow ? Theme.Warn : Theme.Muted);
         }
         if (_asrMs is int ms && _asrRecMs is int rec)
