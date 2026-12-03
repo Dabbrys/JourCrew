@@ -48,8 +48,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
 5. **Görüntü** sayfası:
    - **Kaynak**:
      - **Pencere: …** — oyun penceresi (kenarlıksız pencere modunda en iyisi).
-     - **Oyun yakalama (tam ekran oyunlar dahil) — Ekran N** — monitörün tamamı; tam ekran oyunları da yakalar. Oyuna kod enjekte etmez (hile korumalı oyunlarda ban riski yok). Fare imleci görünmez. Yayın Görüntüsü'nü **gizleyin** (aşağıda) ya da başka monitöre koyun.
-     - **Ekranın tamamı N** — monitörün tamamı (imleç görünür).
+     - **Ekranın tamamı N — tam ekran oyunlar dahil** — monitörün tamamı; tam ekran oyunları da yakalar. Oyuna kod enjekte etmez (hile korumalı oyunlarda ban riski yok). Yayın Görüntüsü'nü **gizleyin** (aşağıda) ya da başka monitöre koyun. (Eski "Oyun yakalama" seçeneği bazı ekran kartı sürücülerinde programı çökerttiği için kaldırıldı; seçili olanlar otomatik buna geçer.)
      Listede yoksa **Yenile**. Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi kadar sonra yayına geçer.
    - **FPS**: 15–60 arası. Yayın için 30 genelde yeterli; 60 daha akıcı ama iki kat ekran kartı belleği ister. Tahmini bellek altında yazar.
    - **Çözünürlük**: 1080p (önerilen), 720p veya kaynak boyutu.
@@ -124,7 +123,7 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 - **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün; Whisper modelini **Hızlı** yapın.
 - **AMD ekran kartında görüntü donuyor** (ör. RX 9070 XT): program AMD kartta Whisper'ı otomatik "uyumluluk modunda" çalıştırır (Kayıt'ta yazar). Donma sürerse **Sansür → Ekran kartını kullan**'ı kapatıp deneyin (Whisper işlemcide çalışır; daha küçük model seçin) ve Kayıt'taki `Görüntü ekran kartı:` ile `UYARI` satırlarını gönderin. Görüntü 2 sn gelmezse program yakalamayı kendiliğinden yeniden başlatır.
 - **Gecikme**: en fazla 15000 ms. Uzun gecikme ekran kartı belleği ister; program başlarken kartın belleğine sığmıyorsa uyarır (FPS'i veya çözünürlüğü düşürün).
-- **Yayın görüntüsü takılıyor**: Yayın Görüntüsü monitör yenilemesiyle çizilir; **FPS**'i yayın hızınızla aynı yapın (TikTok genelde 30; akıcı istiyorsanız 60 ve Live Studio'da 60 fps). Tam ekran oyunda **Oyun yakalama** kaynağını deneyin.
+- **Yayın görüntüsü takılıyor**: Yayın Görüntüsü monitör yenilemesiyle çizilir; **FPS**'i yayın hızınızla aynı yapın (TikTok genelde 30; akıcı istiyorsanız 60 ve Live Studio'da 60 fps). Tam ekran oyunda **Ekranın tamamı** kaynağını deneyin. Whisper ekran kartını oyun ve Yayın Görüntüsü ile paylaşır: en büyük model orta seviye kartta fps'i oynatabilir, **Dengeli** modeli deneyin.
 
 ## Geliştirme
 

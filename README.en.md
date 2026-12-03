@@ -50,8 +50,7 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
 5. **Görüntü** (Video) page (left menu):
    - **Kaynak** (Source):
      - **Pencere: …** (Window) — the game window (works best in borderless windowed mode).
-     - **Oyun yakalama (tam ekran oyunlar dahil) — Ekran N** (Game capture, including fullscreen games — Screen N) — the whole monitor; also captures fullscreen games. It does not inject code into the game (no ban risk in anti-cheat games). The mouse cursor is not shown. **Hide** the "Yayın Görüntüsü" window (see below) or put it on another monitor.
-     - **Ekranın tamamı N** (Entire screen N) — the whole monitor (cursor visible).
+     - **Ekranın tamamı N — tam ekran oyunlar dahil** (Entire screen N — including fullscreen games) — the whole monitor; also captures fullscreen games. It does not inject code into the game (no ban risk in anti-cheat games). **Hide** the "Yayın Görüntüsü" window (see below) or put it on another monitor. (The old "Oyun yakalama" option crashed the app on some GPU drivers and was removed; existing selections switch to this automatically.)
      If it isn't listed, press **Yenile** (Refresh). The source can be changed while streaming; the new source reaches the stream after the delay.
    - **FPS**: 15–60. 30 is usually enough for streaming; 60 is smoother but needs twice the GPU memory. The estimated memory is shown below.
    - **Çözünürlük** (Resolution): 1080p (recommended), 720p or source size.
@@ -71,7 +70,7 @@ You can choose **Sansür → Tanıma motoru → Vosk** (download it under **Ayar
 
 ### Game setting
 
-Run the game in **borderless window** (windowed fullscreen) mode. Exclusive fullscreen games may not be capturable with window capture; use **Oyun yakalama** (Game capture) instead.
+Run the game in **borderless window** (windowed fullscreen) mode. Exclusive fullscreen games may not be capturable with window capture; use **Ekranın tamamı** (Entire screen) instead.
 
 ## TikTok LIVE Studio setup
 
@@ -120,13 +119,13 @@ The virtual cable and Live Studio add small delays of their own, so a 50–150 m
 - **A word is not caught**: turn on **Sansür → Duyulan konuşmayı Kayıt'a yaz** (Write heard speech to the log) and press Start. `Duyulan: ...` lines in the log show what Whisper heard (listed words in `[brackets]`). If the word is spelled differently, add that spelling or its root (with `*`) to the list. Speaking clearly at normal speed improves accuracy.
 - **Whisper does not start on the GPU** (log warns it runs on the CPU): the `tanı:` lines below show why (`devices = 1`: no GPU found; `Couldn't load dependency`: a file failed to load). Update your graphics driver. On the CPU use the **Hızlı** (Fast) model and 3000 ms delay.
 - **Beeps in the wrong place**: don't use very short roots (like `a*`). With Vosk, "only search for listed words" may mistake similar-sounding words for banned ones.
-- **Stream view is black**: if the game window closed, press **Yenile** (Refresh) on the **Görüntü** page and pick the source again. If the game is in exclusive fullscreen, switch to borderless window or use **Oyun yakalama**.
+- **Stream view is black**: if the game window closed, press **Yenile** (Refresh) on the **Görüntü** page and pick the source again. If the game is in exclusive fullscreen, switch to borderless window or use **Ekranın tamamı** (Entire screen).
 - **Live Studio shows the stream view black**: the window may be minimised; restore it. If it persists, move the window to a second monitor or in front of the game.
 - **No game audio**: set **Oyun sesi** (Game audio) to the device you hear the game on. The program sends **every sound** on that device (Discord, music, ...) to the stream.
 - **The game stutters**: lower **FPS** to 30 and **Çözünürlük** (Resolution) to 720p; choose the **Hızlı** (Fast) Whisper model.
 - **Video freezes on an AMD graphics card** (e.g. RX 9070 XT): on AMD cards the program automatically runs Whisper in a "compatibility mode" (noted in the log). If freezing continues, turn off **Sansür → Ekran kartını kullan** (Use graphics card) to run Whisper on the CPU (choose a smaller model), and send the `Görüntü ekran kartı:` and `UYARI` lines from the log. If no video arrives for 2 s, the program restarts the capture by itself.
 - **Delay**: at most 15000 ms. A long delay needs GPU memory; at start the program warns if it doesn't fit (lower FPS or resolution).
-- **Stream video stutters**: the stream view is drawn in step with the monitor refresh; set **FPS** to your stream's frame rate (TikTok is usually 30; for smoother video use 60 here and 60 fps in Live Studio). For fullscreen games try the **Oyun yakalama** (Game capture) source.
+- **Stream video stutters**: the stream view is drawn in step with the monitor refresh; set **FPS** to your stream's frame rate (TikTok is usually 30; for smoother video use 60 here and 60 fps in Live Studio). For fullscreen games try the **Ekranın tamamı** (Entire screen) source. Whisper shares the GPU with the game and the stream view: the largest model can make fps unsteady on a mid-range card; try the **Dengeli** (Balanced) model.
 
 ## Development
 
