@@ -53,9 +53,9 @@ Ses ve görüntü aynı `delay_ms` ile gecikir. Küçük farklar için ayrıca *
 
 ### Projeler
 
-- `src/YayinSansuru.Core` (net8.0, platformdan bağımsız, Linux'ta test edilir): `DelayFifo`, `Censor`, `Decimator`, `WavReader`, `WordList`, `HotkeyParser`, `Config` (JSON), `FrameSchedule` (hangi karenin gösterileceğini seçen saf mantık).
-- `src/YayinSansuru` (net8.0-windows10.0.19041.0, WinForms): ses (NAudio WASAPI), tanıma (Vosk NuGet), yakalama (Windows.Graphics.Capture), çizim (Vortice.Direct3D11), arayüz, tepsi, kısayol, otomatik başlatma.
-- `tests/YayinSansuru.Tests` (xUnit): Python testlerinin karşılıkları + yeni modüllerin testleri.
+- `src/JourCensored.Core` (net8.0, platformdan bağımsız, Linux'ta test edilir): `DelayFifo`, `Censor`, `Decimator`, `WavReader`, `WordList`, `HotkeyParser`, `Config` (JSON), `FrameSchedule` (hangi karenin gösterileceğini seçen saf mantık).
+- `src/JourCensored` (net8.0-windows10.0.19041.0, WinForms): ses (NAudio WASAPI), tanıma (Vosk NuGet), yakalama (Windows.Graphics.Capture), çizim (Vortice.Direct3D11), arayüz, tepsi, kısayol, otomatik başlatma.
+- `tests/JourCensored.Tests` (xUnit): Python testlerinin karşılıkları + yeni modüllerin testleri.
 
 Python kodu silinir (git geçmişinde kalır). `config.json` ve `yasakli_kelimeler.txt` biçimleri korunur, mevcut kullanıcı dosyaları okunabilir.
 

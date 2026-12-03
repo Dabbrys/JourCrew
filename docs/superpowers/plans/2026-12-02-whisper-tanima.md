@@ -32,7 +32,7 @@
 
 ### Task 1: SlidingWindow, TokenWords, HitDeduper (Core)
 
-**Files:** Create `src/YayinSansuru.Core/Whisper/SlidingWindow.cs`, `TokenWords.cs`, `HitDeduper.cs`; Test `tests/YayinSansuru.Tests/WhisperCoreTests.cs`
+**Files:** Create `src/JourCensored.Core/Whisper/SlidingWindow.cs`, `TokenWords.cs`, `HitDeduper.cs`; Test `tests/JourCensored.Tests/WhisperCoreTests.cs`
 
 **Interfaces (Produces):**
 - `SlidingWindow(int rate, double windowSec, double silenceRms = 0.005)`; `void Push(ReadOnlySpan<float> x)`; `long TotalSamples`; `bool TryTake(long minNewSamples, out float[] window, out long startIndex)` — son pencereyi verir, son alınandan beri en az `minNewSamples` yeni örnek yoksa false; RMS < eşikse pencereyi tüketir ama false döner.
@@ -44,7 +44,7 @@
 
 ### Task 2: Hazır liste + ayarlar (Core)
 
-**Files:** Create `src/YayinSansuru.Core/DefaultProfanity.cs`; Modify `AppConfig.cs`; Test `tests/YayinSansuru.Tests/ProfanityTests.cs`
+**Files:** Create `src/JourCensored.Core/DefaultProfanity.cs`; Modify `AppConfig.cs`; Test `tests/JourCensored.Tests/ProfanityTests.cs`
 
 **Interfaces:** `static IReadOnlyList<string> DefaultProfanity.Entries`; `static string DefaultProfanity.MergeInto(string existingText, out int added)`; `AppConfig.AsrEngine`, `WhisperModel`, `WhisperGpu` (+ Clamp: bilinmeyen değerler varsayılana).
 - [ ] Testler: `DefaultProfanity_MatchesCommonWords` (orospu, orospuçocuğu, piç, amına, amk, siktir, sikerim, yarrak, ibne, pezevenk, göt, götveren, şerefsiz, kaltak), `DefaultProfanity_DoesNotMatchInnocentWords` (götür, götürdü, sikke, siklet, ama, ameliyat, ananas, piçek? hayır — "pikap", "taşa", "yarar", "kahve", "malatya"), `DefaultProfanity_MergeSkipsExisting`, `Config_WhisperDefaultsAndClamp`.
@@ -52,7 +52,7 @@
 
 ### Task 3: WhisperSpotter + model indirici + selftest (uygulama)
 
-**Files:** Create `src/YayinSansuru/Audio/ISpotter.cs`, `Audio/WhisperSpotter.cs`, `WhisperModels.cs`, `SelfTest.cs`; Modify `Audio/Spotter.cs` → sınıf adı `VoskSpotter : ISpotter`, `Audio/AudioEngine.cs` (ayara göre spotter), `Program.cs` (`--whisper-selftest`), csproj (paketler).
+**Files:** Create `src/JourCensored/Audio/ISpotter.cs`, `Audio/WhisperSpotter.cs`, `WhisperModels.cs`, `SelfTest.cs`; Modify `Audio/Spotter.cs` → sınıf adı `VoskSpotter : ISpotter`, `Audio/AudioEngine.cs` (ayara göre spotter), `Program.cs` (`--whisper-selftest`), csproj (paketler).
 - `ISpotter : IDisposable { void Feed(float[] mono16k); event Action<string>? Failed; double BacklogSeconds { get; } string Description { get; } }` (Vosk içte PCM16'ya çevirir).
 - `WhisperSpotter(string modelPath, WordList words, bool gpu, Action<string,double,double> onHit, Action<string> log)`: iş parçacığı; `SlidingWindow` + `TokenWords` + `HitDeduper`; token zamanı = `t.Start/100.0`; mutlak = pencere başlangıcı/16000 + zaman; ölçülen ortalama işlem süresini 10 sn'de bir değil, ilk 5 pencereden sonra bir kez ve gecikmenin %50'sini aşınca uyarı olarak yazar.
 - `WhisperModels { static string FileName(string model); static string PathFor(string baseDir, string model); static Task DownloadAsync(string baseDir, string model, IProgress<double>, CancellationToken) }` (`.part` dosyasına indir, bitince yeniden adlandır).
@@ -70,7 +70,7 @@
 
 ### Task 5: Dağıtım, CI, README
 
-- CI: publish çıktısı (exe + runtimes) `YayinSansuru.zip`; artifact ve release zip. Yeni adım: `ggml-base-q5_1.bin` indir, `dist\YayinSansuru.exe --whisper-selftest <model> tests\data\tr-ornek.wav`, çıktıda "siktir" geçmeli.
+- CI: publish çıktısı (exe + runtimes) `JourCensored.zip`; artifact ve release zip. Yeni adım: `ggml-base-q5_1.bin` indir, `dist\JourCensored.exe --whisper-selftest <model> tests\data\tr-ornek.wav`, çıktıda "siktir" geçmeli.
 - `tests/data/tr-ornek.wav`: espeak-ng ile üretilen 16 kHz mono örnek (deneydeki cümle).
 - README: Whisper, ekran kartı, model seçimi, önerilen gecikme 2 sn, zip kurulum, hazır liste.
 - [ ] CI yeşil. Commit `Zip dağıtım, Whisper self-test, README`.

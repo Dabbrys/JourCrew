@@ -131,14 +131,14 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 .NET 8 SDK gerekir.
 
 ```bash
-dotnet test tests/YayinSansuru.Tests
-dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
+dotnet test tests/JourCensored.Tests
+dotnet publish src/JourCensored -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
 ```
 
 `dist` klasörü exe'yle birlikte `runtimes/` (Whisper'ın yerel dosyaları) içerir; ikisi birlikte dağıtılır.
 
-- `src/YayinSansuru.Core`: platformdan bağımsız mantık (gecikme tamponu, sansür, süzgeç, kelime listesi, ayarlar, kare zamanlaması, Whisper kayan penceresi). Linux'ta da test edilir.
-- `src/YayinSansuru`: Windows uygulaması (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms).
+- `src/JourCensored.Core`: platformdan bağımsız mantık (gecikme tamponu, sansür, süzgeç, kelime listesi, ayarlar, kare zamanlaması, Whisper kayan penceresi). Linux'ta da test edilir.
+- `src/JourCensored`: Windows uygulaması (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms).
 - `JourCensored.exe --whisper-selftest <model.bin> <ses.wav>`: Whisper'ın yüklendiğini ve sesi yazıya döktüğünü sınar (sonuç `selftest.txt`).
 
 Her `main` ve `ccr-*` push'unda GitHub Actions Windows'ta testleri çalıştırır, exe'yi derler, Whisper'ı `tests/data/tr-ornek.wav` ile sınar ve zip'i yükler; `v*` etiketi atılınca Releases'a koyar.
