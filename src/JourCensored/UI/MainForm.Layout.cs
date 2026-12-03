@@ -28,27 +28,25 @@ public sealed partial class MainForm
         int r = g.RowCount++;
         g.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         g.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Theme.TextSoft, Padding = new Padding(0, 7, 16, 0) }, 0, r);
-        c.Margin = new Padding(3, 3, 3, 8);
-        if (hint is null)
-        {
-            g.Controls.Add(c, 1, r);
-            g.SetColumnSpan(c, 2);
-            return;
-        }
+        // Denetim her zaman kendi boyunu koruyan bir sütun içinde: tabloya doğrudan konunca birden çok
+        // sütuna yayılan kutu (açılır liste, sayı kutusu) sıfır genişliğe sıkışıp görünmez oluyordu.
         // Açıklama denetimin altına (dar pencerede yanda kelime kelime kırılıyordu).
         var col = new FlowLayoutPanel
         {
             FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(3, 3, 3, 0),
         };
+        c.Margin = new Padding(0, 0, 0, hint is null ? 8 : 0);
         col.Controls.Add(c);
-        col.Controls.Add(hint);
+        if (hint is not null)
+        {
+            hint.Padding = new Padding(0, 2, 0, 0);
+            hint.Margin = new Padding(0, 0, 0, 8);
+            hint.Font = Theme.Small;
+            col.Controls.Add(hint);
+        }
         g.Controls.Add(col, 1, r);
         g.SetColumnSpan(col, 2);
-        c.Margin = Padding.Empty;
-        hint.Padding = new Padding(0, 2, 0, 0);
-        hint.Margin = new Padding(0, 0, 0, 8);
-        hint.Font = Theme.Small;
     }
 
     /// <summary>Bölüm başlığı satırı (ayar sayfalarında grupları ayırır).</summary>
@@ -417,7 +415,7 @@ public sealed partial class MainForm
             segs.Controls.Add(b, i, 0);
         }
         var qHint = new Label { AutoSize = true, Font = Theme.Small, ForeColor = Theme.Faint, Margin = new Padding(0, 12, 0, 0), MaximumSize = new Size(320, 0),
-            Text = "Kaynak hemen değişir; diğerleri bir sonraki Başlat'ta etkinleşir." };
+            Text = "Gecikme ve kaynak hemen değişir; diğerleri bir sonraki Başlat'ta etkinleşir." };
         foreach (var c in new Control[] { Heading("Hızlı ayarlar"), delayHead, _qDelay, QLabel("Sansür sesi"), segs,
                                           QLabel("Whisper modeli"), _qModel, QLabel("Görüntü kaynağı"), _qSource, qHint })
         {
