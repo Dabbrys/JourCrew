@@ -144,4 +144,19 @@ public class BufferTests
         fifo.Push(new float[500]);
         Assert.Equal(130, fifo.CurrentDelayFrames);          // tolerans üstü sıkıştırılır
     }
+
+    [Fact]
+    public void Censor_OpenIntervalCoversUntilClosed()
+    {
+        var c = new Censor(1000, padMs: 0, fadeMs: 1, mode: CensorMode.Silence);
+        c.Open(100);                                     // basılı tutunca bip: bırakılana kadar açık
+        var b1 = Enumerable.Repeat(1f, 200).ToArray();
+        c.Apply(b1, 100, 200);                           // 100..300 hepsi sansürlü (gecikmeden uzun tutulsa da)
+        Assert.All(b1[1..], x => Assert.Equal(0f, x));
+        c.Close(100, 350);
+        var b2 = Enumerable.Repeat(1f, 200).ToArray();
+        c.Apply(b2, 300, 200);                           // 300..350 sansürlü, 350.. temiz
+        Assert.All(b2[..49], x => Assert.Equal(0f, x));
+        Assert.All(b2[51..], x => Assert.Equal(1f, x));
+    }
 }

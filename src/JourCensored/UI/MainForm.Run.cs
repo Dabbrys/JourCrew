@@ -124,8 +124,11 @@ public sealed partial class MainForm
             catch (Exception e) { Log($"UYARI: Akıcı yakalama açılamadı: {e.Message}"); }
         }
         _lastFpsLog = DateTime.Now;
-        audio.Stopped += () => TryUi(StopAll);
-        video.Failed += _ => TryUi(StopAll);
+        // Yalnız bu oturum hâlâ çalışıyorsa durdur: Durdur'dan sonra kapanan eski motorun geç gelen
+        // bildirimi, bu arada başlatılan yeni oturumu durdurmasın.
+        void StopIfCurrent() { if (ReferenceEquals(_audio, audio)) StopAll(); }
+        audio.Stopped += () => TryUi(StopIfCurrent);
+        video.Failed += _ => TryUi(StopIfCurrent);
         _startBtn.Text = StopText;
         _startBtn.Enabled = _muteBtn.Enabled = _testBtn.Enabled = _hideBtn.Enabled = true;
         _hideBtn.Text = video.WindowHidden ? "Görüntüyü göster" : "Görüntüyü gizle";
@@ -135,6 +138,7 @@ public sealed partial class MainForm
         _tray.Text = "Jour Censored — YAYINDA";
         CrashGuard.MarkSession("yayında (" + (_cfg.AsrEngine == "vosk" ? "Vosk" : $"Whisper {_cfg.WhisperModel}") + ")");
         Log("Çalışıyor. Live Studio'da Pencere yakalama → \"" + DelayedVideo.WindowTitle + "\" seçili olmalı.");
+        if (!audio.Running) StopIfCurrent(); // ses cihazı başlarken durduysa bildirimi kaçmış olabilir
     }
 
     private void StopAll()

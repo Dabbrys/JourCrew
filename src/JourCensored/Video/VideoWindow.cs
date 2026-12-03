@@ -15,10 +15,6 @@ internal sealed class VideoWindow : Form
 
     public Point VisibleLocation => Hidden ? _visibleLocation : Location;
 
-    /// <summary>
-    /// Gizle: pencere bütün monitörlerin dışına taşınır ama açık kalır (küçültülen pencere
-    /// yakalanamaz). Göster: gizlenmeden önceki konuma döner.
-    /// </summary>
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
@@ -35,7 +31,8 @@ internal sealed class VideoWindow : Form
     private void OnDisplayChanged(object? sender, EventArgs e)
     {
         if (!Hidden || IsDisposed) return;
-        BeginInvoke(MoveToHiddenSpot);
+        // Olay başka iş parçacığından gelir; pencere bu arada kapanmış olabilir.
+        try { BeginInvoke(MoveToHiddenSpot); } catch (InvalidOperationException) { }
     }
 
     [DllImport("user32.dll")]
@@ -54,6 +51,10 @@ internal sealed class VideoWindow : Form
         SetWindowPos(Handle, new IntPtr(1) /* HWND_BOTTOM */, x, y, 0, 0, NoSize | NoActivate);
     }
 
+    /// <summary>
+    /// Gizle: pencere bütün monitörlerin dışına taşınır ama açık kalır (küçültülen pencere
+    /// yakalanamaz). Göster: gizlenmeden önceki konuma döner.
+    /// </summary>
     public void SetHidden(bool hidden)
     {
         if (hidden == Hidden) return;

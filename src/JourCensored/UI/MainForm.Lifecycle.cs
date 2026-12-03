@@ -11,7 +11,7 @@ public sealed partial class MainForm
         }
         ShowNormal();
         LoadSources();
-        var sources = _source.Items.Cast<string>().Zip(_sourceValues).Where(p => !p.First.EndsWith("(şu an kapalı)")).ToList();
+        var sources = _source.Items.Cast<string>().Zip(_sourceValues).Where(p => !p.First.EndsWith("(şu an kapalı)", StringComparison.Ordinal)).ToList();
         using var w = new SetupWizard(_base, Collect(), sources);
         _wizardOpen = true;
         bool ok;

@@ -154,4 +154,17 @@ public class ConfigTests
         Assert.Equal("{ bozuk json", File.ReadAllText(path + ".bak"));
         Assert.Contains(warnings, w => w.Contains("config.json.bak"));
     }
+
+    [Fact]
+    public void Config_HotkeyDefaults()
+    {
+        var c = new AppConfig();
+        Assert.Equal("F9", c.PanicHotkey);
+        Assert.Equal("", c.HotkeyHoldMute);
+        Assert.Equal("", c.HotkeyHoldBeep);
+        Assert.Equal("", c.HotkeyStartStop);
+        Assert.Equal("", c.HotkeyTestBeep);
+        Assert.Equal("", c.HotkeyToggleWindow);
+        Assert.False(c.VideoWindowHidden);
+    }
 }

@@ -256,7 +256,7 @@ public sealed class RemoteWhisperSpotter : ISpotter
                 StandardErrorEncoding = System.Text.Encoding.UTF8,
                 WorkingDirectory = AppContext.BaseDirectory,
             };
-            foreach (var a in new[] { WhisperWorker.Arg, owner._model, gpu ? "1" : "0", owner._delayMs.ToString(),
+            foreach (var a in new[] { WhisperWorker.Arg, owner._model, gpu ? "1" : "0", owner._delayMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
                                       owner._transcript ? "1" : "0", owner._wordsFile, owner._allowFile })
                 psi.ArgumentList.Add(a);
             _p = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -372,7 +372,6 @@ public sealed class RemoteWhisperSpotter : ISpotter
 
         public bool WaitReady(TimeSpan timeout, out string error, out bool crashed)
         {
-            crashed = false;
             if (!_ready.Wait(timeout))
             {
                 error = "Whisper modeli zamanında yüklenemedi (3 dk)";
