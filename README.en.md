@@ -115,6 +115,7 @@ The virtual cable and Live Studio add small delays of their own, so a 50–150 m
 
 ## Troubleshooting
 
+- **The app closed / crashed**: Whisper runs in a separate process; if the GPU driver or Whisper crashes, the app stays open. The mic is muted for a moment for safety, Whisper restarts (after repeated GPU crashes it moves to the CPU) and the Log says `Whisper işlemi beklenmedik şekilde kapandı`. If the app itself still closes, the next launch shows why (including the Windows crash record) on the Log page. Send `jourcensored.log` and `cokme-*.txt` from **Log → Kayıt klasörünü aç**.
 - **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` (too late / partly too late)**: the word (or its start) was detected after it aired. Raise the delay to the recommended value shown in **Kayıt** (Log), or choose a faster Whisper model.
 - **A word is not caught**: turn on **Sansür → Duyulan konuşmayı Kayıt'a yaz** (Write heard speech to the log) and press Start. `Duyulan: ...` lines in the log show what Whisper heard (listed words in `[brackets]`). If the word is spelled differently, add that spelling or its root (with `*`) to the list. Speaking clearly at normal speed improves accuracy.
 - **Whisper does not start on the GPU** (log warns it runs on the CPU): the `tanı:` lines below show why (`devices = 1`: no GPU found; `Couldn't load dependency`: a file failed to load). Update your graphics driver. On the CPU use the **Hızlı** (Fast) model and 3000 ms delay.

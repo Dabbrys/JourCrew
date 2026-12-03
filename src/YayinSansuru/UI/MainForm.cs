@@ -170,7 +170,10 @@ public sealed class MainForm : Form
         var (cfg, warnings) = AppConfig.Load(_cfgPath);
         _cfg = cfg;
         _cfg.ModelPath = Path.Combine(_base, "models", ModelDownloader.ModelName);
-        if (!File.Exists(_cfg.WordsFile)) File.WriteAllText(_cfg.WordsFile, WordsTemplate);
+        // Klasöre yazılamıyorsa (ör. Program Files) açılışta çökmesin; Kayıt'ta söylenir.
+        string? startupWarning = null;
+        try { if (!File.Exists(_cfg.WordsFile)) File.WriteAllText(_cfg.WordsFile, WordsTemplate); }
+        catch (Exception e) { startupWarning = $"UYARI: Program klasörüne yazılamıyor ({e.Message}). Programı Masaüstü veya Belgeler gibi bir klasöre taşıyın."; }
 
         SuspendLayout();
         // Boyutlar 96 DPI'ye göre yazıldı; yüksek DPI ekranlarda WinForms orantılı büyütür.
@@ -213,6 +216,7 @@ public sealed class MainForm : Form
         _poller.SetBindings(Bindings(_cfg));
         _muteBtn.Text = MuteText(false);
         foreach (var w in warnings) Log(w);
+        if (startupWarning is not null) Log(startupWarning);
 
         _timer.Tick += (_, _) => Poll();
         // Atama beklerken oyuna geçilirse ilk oyun tuşu kısayol olarak kaydedilmesin.
@@ -531,9 +535,18 @@ public sealed class MainForm : Form
             try { Clipboard.SetText(text); if (_audio is null) _status.Set("Kayıt panoya kopyalandı", StatusPill.State.Idle); }
             catch (Exception ex) { Log($"UYARI: Panoya kopyalanamadı: {ex.Message}"); }
         };
+        var openLogs = new Button { Text = "Kayıt klasörünü aç", AutoSize = true, Dock = DockStyle.Right };
+        openLogs.Click += (_, _) =>
+        {
+            // Önceki oturumların kaydı ve çökme dosyaları (cokme-*.txt) burada.
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CrashGuard.LogDir) { UseShellExecute = true }); }
+            catch (Exception ex) { Log($"UYARI: Klasör açılamadı: {ex.Message}"); }
+        };
         logBar.Controls.Add(clearLog);
         logBar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
         logBar.Controls.Add(copyLog);
+        logBar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
+        logBar.Controls.Add(openLogs);
         logBody.Controls.Add(_log);
         logBody.Controls.Add(logBar);
         AddPage(PLog, Page(PLog, "Programın yaptığı her şey; [BİP] satırları sansürlenen kelimeler", logBody));
