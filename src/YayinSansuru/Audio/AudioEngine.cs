@@ -267,26 +267,40 @@ public sealed class AudioEngine : IDisposable
     private void Fill(Span<float> stereo)
     {
         int frames = stereo.Length / 2;
-        var mic = new float[frames];
+        // Fill yalnızca çıkış cihazının iş parçacığından çağrılır; tamponlar her çağrıda yeniden ayrılmaz.
+        if (_fillMic.Length < frames) _fillMic = new float[frames];
+        if (_fillGame.Length < frames * 2) _fillGame = new float[frames * 2];
+        var mic = _fillMic.AsSpan(0, frames);
         int real = _micFifo.Pop(mic, out long start);
         _censor.Apply(mic, start, real);
         _mute.Apply(mic, start, real);
         _safety.Apply(mic, start, real);
         _holdMute.Apply(mic, start, real);
         float mg = (float)_cfg.MicVolume, gg = (float)_cfg.GameVolume;
-        float[]? game = null;
         if (_cfg.GameAudio)
         {
-            game = new float[frames * 2];
+            var game = _fillGame.AsSpan(0, frames * 2);
             _gameFifo.Pop(game, out _);
+            for (int i = 0; i < frames; i++)
+            {
+                float m = mic[i] * mg;
+                stereo[2 * i] = Math.Clamp(m + game[2 * i] * gg, -1f, 1f);
+                stereo[2 * i + 1] = Math.Clamp(m + game[2 * i + 1] * gg, -1f, 1f);
+            }
         }
-        for (int i = 0; i < frames; i++)
+        else
         {
-            float m = mic[i] * mg;
-            stereo[2 * i] = Math.Clamp(m + (game is null ? 0 : game[2 * i] * gg), -1f, 1f);
-            stereo[2 * i + 1] = Math.Clamp(m + (game is null ? 0 : game[2 * i + 1] * gg), -1f, 1f);
+            for (int i = 0; i < frames; i++)
+            {
+                float m = Math.Clamp(mic[i] * mg, -1f, 1f);
+                stereo[2 * i] = m;
+                stereo[2 * i + 1] = m;
+            }
         }
     }
+
+    private float[] _fillMic = Array.Empty<float>();
+    private float[] _fillGame = Array.Empty<float>();
 
     private sealed class MixProvider : IWaveProvider
     {
