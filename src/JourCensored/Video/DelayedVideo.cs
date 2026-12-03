@@ -260,15 +260,60 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
 
     private void CreateSlots(int capacity)
     {
+        _slots = Array.Empty<ID3D11Texture2D>();
+        _slotRtvs = Array.Empty<ID3D11RenderTargetView>();
+        AddSlots(capacity);
+    }
+
+    /// <summary>Halkaya yuva ekler (eskiler yerinde kalır). Bellek yetmezse eklenenler bırakılır ve hata atılır.</summary>
+    private void AddSlots(int capacity)
+    {
         var desc = new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)_width, (uint)_height, 1, 1,
                                             BindFlags.RenderTarget | BindFlags.ShaderResource);
-        _slots = new ID3D11Texture2D[capacity];
-        _slotRtvs = new ID3D11RenderTargetView[capacity];
-        for (int i = 0; i < capacity; i++)
+        int old = _slots.Length;
+        var slots = new ID3D11Texture2D[capacity];
+        var rtvs = new ID3D11RenderTargetView[capacity];
+        Array.Copy(_slots, slots, old);
+        Array.Copy(_slotRtvs, rtvs, old);
+        try
         {
-            _slots[i] = _device!.CreateTexture2D(desc);
-            _slotRtvs[i] = _device.CreateRenderTargetView(_slots[i]);
+            for (int i = old; i < capacity; i++)
+            {
+                slots[i] = _device!.CreateTexture2D(desc);
+                rtvs[i] = _device.CreateRenderTargetView(slots[i]);
+            }
         }
+        catch
+        {
+            for (int i = old; i < capacity; i++) { rtvs[i]?.Dispose(); slots[i]?.Dispose(); }
+            throw;
+        }
+        lock (_gpu) (_slots, _slotRtvs) = (slots, rtvs);
+    }
+
+    /// <summary>
+    /// Gecikmeyi yayın sürerken değiştirir (arayüz iş parçacığından). Artınca halka büyütülür;
+    /// ekran kartı belleği yetmezse false döner ve gecikme değişmez.
+    /// </summary>
+    public bool SetDelay(int delayMs)
+    {
+        if (!_running || _schedule is null) return false;
+        int maxDelay = delayMs + _cfg.DriftToleranceMs;
+        int capacity = FrameSchedule.Capacity(_cfg.Fps, maxDelay);
+        if (capacity > _schedule.SlotCount)
+        {
+            try { AddSlots(capacity); }
+            catch (Exception e)
+            {
+                _log($"UYARI: Gecikme {delayMs} ms yapılamadı (ekran kartı belleği yetmedi: {e.Message}). Daha düşük gecikme veya 720p seçin.");
+                return false;
+            }
+            _schedule.Grow(capacity); // dokular hazır olduktan sonra: yeni sıra numaraları hemen verilebilir
+            double mb = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, maxDelay) / 1048576.0;
+            _log($"Görüntü halkası {capacity} kareye büyütüldü (~{mb:0} MB ekran kartı belleği).");
+        }
+        _cfg.DelayMs = delayMs;
+        return true;
     }
 
     private void CreateSwapChain(IntPtr hwnd)

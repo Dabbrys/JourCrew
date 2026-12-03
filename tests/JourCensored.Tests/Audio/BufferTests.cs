@@ -66,6 +66,40 @@ public class BufferTests
     }
 
     [Fact]
+    public void SetTarget_Lower_DropsExcessOnNextPop()
+    {
+        var fifo = new DelayFifo(1, 1000, 120);
+        fifo.Push(Const(1000, 1));
+        fifo.SetTarget(400); // fark toleranstan büyük ya da küçük olsun, hemen uygulanmalı
+        fifo.Pop(new float[10], out _);
+        Assert.Equal(390, fifo.Size);
+        Assert.Equal(400, fifo.CurrentDelayFrames);
+    }
+
+    [Fact]
+    public void SetTarget_LowerWithinTolerance_StillApplies()
+    {
+        var fifo = new DelayFifo(1, 1000, 120);
+        fifo.Push(Const(1000, 1));
+        fifo.SetTarget(950);
+        fifo.Pop(new float[10], out _);
+        Assert.Equal(940, fifo.Size);
+    }
+
+    [Fact]
+    public void SetTarget_Higher_PlaysSilenceUntilFilled()
+    {
+        var fifo = new DelayFifo(1, 100, 30);
+        fifo.Push(Const(100, 1));
+        Assert.Equal(10, fifo.Pop(new float[10], out _));
+        fifo.SetTarget(300);
+        fifo.Push(Const(100, 1)); // 190 < 300: sessiz bekle
+        Assert.Equal(0, fifo.Pop(new float[10], out _));
+        fifo.Push(Const(110, 1)); // 300: devam
+        Assert.Equal(10, fifo.Pop(new float[10], out _));
+    }
+
+    [Fact]
     public void StereoKeepsChannelsInterleaved()
     {
         var fifo = new DelayFifo(2, 2, 10);

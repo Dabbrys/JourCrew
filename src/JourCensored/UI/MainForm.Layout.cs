@@ -471,7 +471,9 @@ public sealed partial class MainForm
             _syncing = false;
             _qDelayVal.Text = $"{_delay.Value:0} ms";
             UpdateDashboard();
+            if (_audio is not null) { _delayApply.Stop(); _delayApply.Start(); }
         };
+        _delayApply.Tick += (_, _) => ApplyDelayLive();
         _censorMode.SelectedIndexChanged += (_, _) =>
         {
             for (int i = 0; i < _qSounds.Length; i++) _qSounds[i].Selected = i == _censorMode.SelectedIndex;

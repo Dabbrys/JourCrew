@@ -69,6 +69,20 @@ public sealed class AudioEngine : IDisposable
         if (_words.Count == 0) throw new InvalidOperationException("Yasaklı kelime listesi boş.");
     }
 
+    /// <summary>
+    /// Gecikmeyi yayın sürerken değiştirir. Düşürülünce aradaki ses atlanır; artırılınca fark kadar
+    /// sessizlik olur (görüntü de o arada donar). Whisper'ın hızı yetmiyorsa uyarır.
+    /// </summary>
+    public int DelayMs => _cfg.DelayMs;
+
+    public void SetDelay(int delayMs)
+    {
+        int target = _rate * delayMs / 1000;
+        _micFifo.SetTarget(target);
+        _gameFifo.SetTarget(target);
+        _cfg.DelayMs = delayMs;
+    }
+
     public bool ToggleMute()
     {
         if (_mute.Muted)
