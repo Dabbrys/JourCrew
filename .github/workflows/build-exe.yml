@@ -22,11 +22,16 @@ jobs:
       - name: Testler
         run: dotnet test tests/YayinSansuru.Tests -c Release
 
+      # Sürüm etiketinde (v1.2.0) exe'nin sürümü etiketten gelir; yoksa csproj'daki. Otomatik
+      # güncelleme bu sürümü etiketle karşılaştırır: uyuşmazsa güncelleme şeridi hiç kaybolmaz.
       - name: Exe derle
-        run: >
-          dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -o dist
+        shell: pwsh
+        run: |
+          $ver = @()
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) { $ver = @("-p:Version=" + "${{ github.ref_name }}".TrimStart("v")) }
+          dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true -o dist @ver
 
       - name: Görüntü shader'ı derleniyor mu?
         shell: pwsh
@@ -54,14 +59,52 @@ jobs:
           Stop-Process -Id $p.Id -Force
           Write-Host "Exe 15 sn boyunca acik kaldi."
 
+      # Arayuzun ekran goruntuleri (gorsel kontrol icin): her sayfa icin ayri acilis.
+      - name: Ekran goruntuleri
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $pages = @{ "ui-1-home.png" = "Ana Sayfa"; "ui-2-censor.png" = "Sansür"; "ui-3-audio.png" = "Ses"; "ui-4-keys.png" = "Kısayollar"; "ui-5-video.png" = "Görüntü"; "ui-6-wizard.png" = "Sihirbaz"; "ui-7-words.png" = "Yasaklı Kelimeler" }
+          New-Item -ItemType Directory -Force shots | Out-Null
+          foreach ($k in $pages.Keys) {
+            $env:JC_PAGE = $pages[$k]
+            $p = Start-Process dist\JourCensored.exe -PassThru
+            Start-Sleep -Seconds 8
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\shots\$k", [System.Drawing.Imaging.ImageFormat]::Png)
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep -Seconds 1
+          }
+
       # Whisper'ın yerel dosyaları (runtimes/) tek exe'ye girmez: exe + runtimes birlikte dağıtılır.
       - name: Zip
         shell: pwsh
         run: |
           Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
-          Remove-Item dist\config.json, dist\yasakli_kelimeler.txt -ErrorAction SilentlyContinue
+          Remove-Item dist\config.json, dist\yasakli_kelimeler.txt, dist\izinli_kelimeler.txt -ErrorAction SilentlyContinue
           Compress-Archive -Path dist\* -DestinationPath JourCensored.zip
           Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
+
+      # Gelistirme dallarinda ekran goruntusunu ui-screenshots dalina koy (artifact indirilemeyen ortamlar icin).
+      - name: Ekran goruntusunu dala yaz
+        if: startsWith(github.ref_name, 'ccr-') && hashFiles('shots/*.png') != ''
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP shots
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item shots\*.png $dir
+          Set-Location $dir
+          git init -q -b ui-screenshots
+          git config user.name "github-actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add *.png
+          git commit -q -m "UI screenshot for $env:GITHUB_SHA"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ui-screenshots
 
       - uses: actions/upload-artifact@v4
         with:

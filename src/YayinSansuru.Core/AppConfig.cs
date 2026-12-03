@@ -34,6 +34,8 @@ public sealed class AppConfig
     // --- Tanıma ------------------------------------------------------------
     [JsonPropertyName("model_path")] public string ModelPath { get; set; } = "models/vosk-model-small-tr-0.3";
     [JsonPropertyName("words_file")] public string WordsFile { get; set; } = "yasakli_kelimeler.txt";
+    /// <summary>İzin verilen kelimeler: yasaklı listeye takılsa da bip'lenmez (ör. götür*, ama).</summary>
+    [JsonPropertyName("allow_file")] public string AllowFile { get; set; } = "izinli_kelimeler.txt";
     /// <summary>Yalnızca listedeki kelimeleri ara (daha isabetli).</summary>
     [JsonPropertyName("grammar_mode")] public bool GrammarMode { get; set; } = true;
 
@@ -84,6 +86,8 @@ public sealed class AppConfig
     [JsonPropertyName("auto_start")] public bool AutoStart { get; set; }
     /// <summary>Pencere kapatılınca sistem tepsisinde çalış.</summary>
     [JsonPropertyName("close_to_tray")] public bool CloseToTray { get; set; } = true;
+    /// <summary>Açılışta GitHub'da yeni sürüm var mı diye bak.</summary>
+    [JsonPropertyName("check_updates")] public bool CheckUpdates { get; set; } = true;
 
     public const int MinFps = 15, MaxFps = 60, MaxOffsetMs = 300, MaxDelayMs = 15000;
 
@@ -107,6 +111,7 @@ public sealed class AppConfig
     public void Clamp()
     {
         Fps = Math.Clamp(Fps, MinFps, MaxFps);
+        if (string.IsNullOrWhiteSpace(AllowFile)) AllowFile = "izinli_kelimeler.txt";
         DelayMs = Math.Clamp(DelayMs, 300, MaxDelayMs);
         VideoOffsetMs = Math.Clamp(VideoOffsetMs, -MaxOffsetMs, MaxOffsetMs);
         MicVolume = Math.Clamp(MicVolume, 0, 2);

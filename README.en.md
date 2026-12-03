@@ -31,7 +31,8 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
 
 1. Download `JourCensored.zip` from **Releases** (or **Actions → Windows exe** → latest successful run → **Artifacts → JourCensored**). Extract the **whole** zip into a folder you create, e.g. `C:\JourCensored`. The `runtimes` folder must stay next to the exe (Whisper uses it).
 2. Run `JourCensored.exe`. If Windows warns about an "unknown publisher", click **More info → Run anyway**.
-3. **Sansür** (Censor) tab:
+   On first start the **Kurulum sihirbazı** (Setup wizard) opens and walks you through the steps below (VB-Cable, audio, Whisper model, video, words, Live Studio). Reopen it later from **Ana Sayfa → Hazırlık → Kurulum sihirbazı** or the **Ayarlar** (Settings) page. The steps below are for manual setup.
+3. **Sansür** (Censor) page (left menu):
    - **Tanıma motoru** (Recognition engine): Whisper.
    - **Whisper modeli** (Whisper model) — from small to large: slower, but more accurate:
      - En hızlı (Fastest, ~31 MB), Hızlı (Fast, ~57 MB): if you have no GPU.
@@ -41,12 +42,12 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
      On a GPU, Whisper also uses full context, a 4 s window and beam search (more accurate).
    - **Ekran kartını kullan** (Use graphics card): on.
    - **Whisper modelini indir** (Download Whisper model) — once.
-4. **Ses** (Audio) tab:
+4. **Ses** (Audio) page (left menu):
    - **Mikrofon**: your microphone.
    - **Oyun sesi** (Game audio): the headphones/speakers you hear the game on.
    - **Çıkış** (Output): **CABLE Input**.
-   - **Gecikme** (Delay): start with **2000 ms** with Whisper (3000 without a GPU). When started, the program measures its speed and writes the recommended minimum delay to the **Kayıt** (Log) tab; it warns if your delay is lower.
-5. **Görüntü** (Video) tab:
+   - **Gecikme** (Delay): start with **2000 ms** with Whisper (3000 without a GPU). When started, the program measures its speed and shows the recommended minimum delay on the **Ana Sayfa** (Home) page's **Tanıma hızı** (Recognition speed) card; it warns if your delay is lower.
+5. **Görüntü** (Video) page (left menu):
    - **Kaynak** (Source):
      - **Pencere: …** (Window) — the game window (works best in borderless windowed mode).
      - **Oyun yakalama (tam ekran oyunlar dahil) — Ekran N** (Game capture, including fullscreen games — Screen N) — the whole monitor; also captures fullscreen games. It does not inject code into the game (no ban risk in anti-cheat games). The mouse cursor is not shown. **Hide** the "Yayın Görüntüsü" window (see below) or put it on another monitor.
@@ -54,19 +55,19 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
      If it isn't listed, press **Yenile** (Refresh). The source can be changed while streaming; the new source reaches the stream after the delay.
    - **FPS**: 15–60. 30 is usually enough for streaming; 60 is smoother but needs twice the GPU memory. The estimated memory is shown below.
    - **Çözünürlük** (Resolution): 1080p (recommended), 720p or source size.
-6. **Yasaklı Kelimeler** (Banned Words) tab: press **Hazır Türkçe küfür listesini ekle** (Add the ready-made Turkish profanity list), then add your own words and press **Kaydet** (Save):
+6. **Yasaklı Kelimeler** (Banned Words) page (left menu): press **Hazır Türkçe küfür listesini ekle** (Add the ready-made Turkish profanity list), then add your own words and press **Kaydet** (Save):
    ```
    word      <- only this word
    word*     <- everything starting with this root (words, wordy, ...)
    ```
-   Turkish words take suffixes, so putting `*` after the root is recommended. Beware of roots that start innocent words: `göt*` also catches "götür" (carry), `am*` also catches "ama" (but); the ready-made list writes those forms out one by one for that reason. You can add words in any language.
-7. **▶ Başlat** (Start). The **Yayın Görüntüsü** (Stream View) window opens. Detected words appear in the **Kayıt** (Log) tab as red `[BİP]` lines.
+   Turkish words take suffixes, so putting `*` after the root is recommended. Beware of roots that start innocent words: `göt*` also catches "götür" (carry), `am*` also catches "ama" (but); the ready-made list writes those forms out one by one for that reason. Or write the innocent word in the **İzin verilen** (Allowed) box on the right (e.g. `götür*`): words there are never beeped, even if the banned list matches them (`izinli_kelimeler.txt`). You can add words in any language.
+7. **▶ Başlat** (Start). The **Yayın Görüntüsü** (Stream View) window opens. **Ana Sayfa** (Home) shows live status (mic, beep count, fps, recognition speed), the **Hazırlık** (Setup) checklist (click a missing item to open the page that fixes it) and **Son olaylar** (Recent events). Detected words appear as red `[BİP]` lines; full details are on the **Kayıt** (Log) page.
 
 Settings are saved as `config.json` and words as `yasakli_kelimeler.txt` next to the exe. Models are downloaded into the `models` folder.
 
 ### Vosk (old, lightweight engine)
 
-You can choose **Sansür → Tanıma motoru → Vosk** (download it under **Genel → Modeli indir**, ~35 MB). It is very light, but the Turkish model's vocabulary **lacks** most common swear words, so it cannot recognise them even when it hears them. Only for PCs that cannot run Whisper.
+You can choose **Sansür → Tanıma motoru → Vosk** (download it under **Ayarlar → Modeli indir** (Settings → Download model), ~35 MB). It is very light, but the Turkish model's vocabulary **lacks** most common swear words, so it cannot recognise them even when it hears them. Only for PCs that cannot run Whisper.
 
 ### Game setting
 
@@ -79,7 +80,7 @@ Run the game in **borderless window** (windowed fullscreen) mode. Exclusive full
 3. **Turn off** Live Studio's own **game / desktop / system audio** capture. Otherwise game audio goes out twice (once without delay).
 4. Live Studio must have **no other game capture, screen capture or real microphone** source. Otherwise uncensored audio or undelayed video leaks onto the stream.
 
-The **Yayın Görüntüsü** window must stay open: it can sit behind the game but **must not be minimised** (the program restores it if it is). If you don't want to see it, the **Görüntüyü gizle** (Hide view) button in the top bar (or its hotkey) moves the window off all monitors; it stays open and Live Studio should keep capturing it. **Görüntüyü göster** (Show view) brings it back. If you have a second monitor, putting the window there is easiest. The window position is remembered.
+The **Yayın Görüntüsü** window must stay open: it can sit behind the game but **must not be minimised** (the program restores it if it is). If you don't want to see it, the **Görüntüyü gizle** (Hide view) button in the top bar (or its hotkey) pushes the window to the right edge of the rightmost monitor and behind all windows (only 1 pixel stays on screen; fully off-screen, Windows drew it slowly and the stream fps dropped); it stays open and Live Studio should keep capturing it. **Görüntüyü göster** (Show view) brings it back. If you have a second monitor, putting the window there is easiest. The window position is remembered.
 
 The window opens sized to fit your screen. Live Studio captures the window at its visible size, so the bigger the window, the sharper the stream; on a second monitor you can make it full size.
 
@@ -89,16 +90,20 @@ The window opens sized to fit your screen. Live Studio captures the window at it
 2. `JourCensored.exe` → **▶ Başlat** (Start).
 3. Start the stream in TikTok LIVE Studio.
 
+## Updates
+
+On start the program checks GitHub for a new release (can be turned off in **Ayarlar**). If there is one, a bar appears on **Ana Sayfa**; while censoring is stopped, press **Güncelle** (Update): the new version is downloaded and the program restarts. Your settings, word lists and downloaded models are kept.
+
 ## While streaming
 
-- **Hotkeys** (**Genel** (General) tab → press **Ata** (Assign), then press a key; Ctrl/Alt/Shift combinations, **mouse side buttons (Mouse4/Mouse5)** and keys like Ş/Ğ/Ü/Ö/Ç/İ all work). They work while the game is focused and do not take the key away from the game; they also work while Shift/Ctrl is held (sprinting/crouching), but not while the Win key is held. If you assign a single letter/digit it also fires while typing (the program warns you):
+- **Hotkeys** (**Kısayollar** (Hotkeys) page → press **Ata** (Assign), then press a key; Ctrl/Alt/Shift combinations, **mouse side buttons (Mouse4/Mouse5)** and keys like Ş/Ğ/Ü/Ö/Ç/İ all work). They work while the game is focused and do not take the key away from the game; they also work while Shift/Ctrl is held (sprinting/crouching), but not while the Win key is held. If you assign a single letter/digit it also fires while typing (the program warns you):
   - **Mikrofonu sustur / aç** (Mute / unmute microphone, default F9): because audio is delayed, pressing it within the delay after something slips out stops that too from airing.
   - **Basılı tutunca sustur** (Hold to mute): what you say while the key is held does not air.
   - **Basılı tutunca bip** (Hold to beep): what you say while the key is held is beeped (manual censor).
   - **Başlat / Durdur** (Start / Stop), **Test bip** (Test beep), **Yayın Görüntüsü gizle / göster** (Hide / show stream view).
 - **Test bip** (Test beep): censors what you are saying right now; you should hear a beep on the stream after the delay. Use it to test the chain before going live.
-- **Sansür sesi** (Censor sound, **Sansür** tab): beep, silence or your own WAV file.
-- Closing the window keeps the program running in the **system tray** (can be turned off in the Genel tab). **Run when Windows starts** and **start censoring automatically** options are there too.
+- **Sansür sesi** (Censor sound, **Sansür** page): beep, silence or your own WAV file.
+- Closing the window keeps the program running in the **system tray** (can be turned off on the **Ayarlar** (Settings) page). **Run when Windows starts** and **start censoring automatically** options are there too.
 
 ## Sync test
 
@@ -114,7 +119,7 @@ The virtual cable and Live Studio add small delays of their own, so a 50–150 m
 - **A word is not caught**: turn on **Sansür → Duyulan konuşmayı Kayıt'a yaz** (Write heard speech to the log) and press Start. `Duyulan: ...` lines in the log show what Whisper heard (listed words in `[brackets]`). If the word is spelled differently, add that spelling or its root (with `*`) to the list. Speaking clearly at normal speed improves accuracy.
 - **Whisper does not start on the GPU** (log warns it runs on the CPU): the `tanı:` lines below show why (`devices = 1`: no GPU found; `Couldn't load dependency`: a file failed to load). Update your graphics driver. On the CPU use the **Hızlı** (Fast) model and 3000 ms delay.
 - **Beeps in the wrong place**: don't use very short roots (like `a*`). With Vosk, "only search for listed words" may mistake similar-sounding words for banned ones.
-- **Stream view is black**: if the game window closed, press **Yenile** (Refresh) in the **Görüntü** tab and pick the source again. If the game is in exclusive fullscreen, switch to borderless window or use **Oyun yakalama**.
+- **Stream view is black**: if the game window closed, press **Yenile** (Refresh) on the **Görüntü** page and pick the source again. If the game is in exclusive fullscreen, switch to borderless window or use **Oyun yakalama**.
 - **Live Studio shows the stream view black**: the window may be minimised; restore it. If it persists, move the window to a second monitor or in front of the game.
 - **No game audio**: set **Oyun sesi** (Game audio) to the device you hear the game on. The program sends **every sound** on that device (Discord, music, ...) to the stream.
 - **The game stutters**: lower **FPS** to 30 and **Çözünürlük** (Resolution) to 720p; choose the **Hızlı** (Fast) Whisper model.

@@ -94,6 +94,12 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// <summary>Son bir saniyede halkaya alınan kare sayısı.</summary>
     public double CapturedFps { get; private set; }
 
+    /// <summary>Yayın Görüntüsü penceresine saniyede çizilen kare (Live Studio'nun alabileceği en fazla).</summary>
+    public double RenderFps { get; private set; }
+
+    /// <summary>Görüntüyü işleyen ekran kartının adı.</summary>
+    public string AdapterName { get; private set; } = "";
+
     /// <param name="audioDelayMs">
     /// Sesin o anki gerçek gecikmesi. Ses tamponu saat kaymasını düzeltirken gecikme
     /// <c>delay_ms</c> ile <c>delay_ms + drift_tolerance_ms</c> arasında oynar; görüntü bunu izler.
@@ -164,6 +170,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             using var adapter = dxgi.GetAdapter();
             var d = adapter.Description;
             string vendor = d.VendorId switch { 0x10DE => "NVIDIA", 0x1002 => "AMD", 0x8086 => "Intel", _ => $"0x{d.VendorId:X4}" };
+            AdapterName = d.Description;
             _log($"Görüntü ekran kartı: {d.Description} ({vendor}, {(long)d.DedicatedVideoMemory / 1048576} MB)");
             return (long)d.DedicatedVideoMemory;
         }
@@ -542,9 +549,13 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             var smooth = new Smoother(0.02);
             using var back = _swap!.GetBuffer<ID3D11Texture2D>(0);
             using var backRtv = _device!.CreateRenderTargetView(back);
+            long fpsStart = Stopwatch.GetTimestamp();
+            int presented = 0;
             while (_running)
             {
-                if (_frameWaitable != IntPtr.Zero) WaitForSingleObjectEx(_frameWaitable, 100, true);
+                // En fazla ~2 kare bekle: Windows pencereyi çizmiyorsa (ör. ekran dışında) 100 ms beklemek
+                // görüntüyü 10 fps'e düşürüyordu.
+                if (_frameWaitable != IntPtr.Zero) WaitForSingleObjectEx(_frameWaitable, (uint)(2 * fallbackMs + 1), true);
                 if (!_running) break;
                 long now = Stopwatch.GetTimestamp();
                 double audioMs = _audioDelayMs?.Invoke() ?? _cfg.DelayMs;
@@ -566,6 +577,14 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                     _log($"HATA: Görüntü penceresi çizilemiyor ({why}; ekran kartı sürücüsü sıfırlanmış olabilir). Durdur → Başlat yapın.");
                     Failed?.Invoke(why);
                     return;
+                }
+                presented++;
+                long t = Stopwatch.GetTimestamp();
+                if (t - fpsStart >= freq)
+                {
+                    RenderFps = presented * (double)freq / (t - fpsStart);
+                    presented = 0;
+                    fpsStart = t;
                 }
                 // Görünmüyorsa (ör. tam ekran başka uygulama) vsync beklemez: boşa dönmesin.
                 if (hr.Code == DxgiStatusOccluded || _frameWaitable == IntPtr.Zero) Thread.Sleep(fallbackMs);
@@ -676,12 +695,23 @@ internal sealed class VideoWindow : Form
     private void OnDisplayChanged(object? sender, EventArgs e)
     {
         if (!Hidden || IsDisposed) return;
-        BeginInvoke(() =>
-        {
-            var vs = SystemInformation.VirtualScreen;
-            var (x, y) = WindowPlacement.OffScreen(vs.Left, vs.Top, vs.Right, vs.Bottom, Width, Height);
-            Location = new Point(x, y);
-        });
+        BeginInvoke(MoveToHiddenSpot);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    /// <summary>
+    /// En sağdaki monitörde 1 piksel kalacak şekilde dışarı taşı ve bütün pencerelerin arkasına gönder.
+    /// Tamamen ekran dışındaki pencereyi Windows monitör hızında çizmiyor (yayında fps düşüyordu).
+    /// </summary>
+    private void MoveToHiddenSpot()
+    {
+        if (IsDisposed) return;
+        var mons = Screen.AllScreens.Select(sc => (sc.Bounds.Left, sc.Bounds.Top, sc.Bounds.Right, sc.Bounds.Bottom)).ToList();
+        var (x, y) = WindowPlacement.Peek(mons);
+        const uint NoSize = 0x0001, NoActivate = 0x0010;
+        SetWindowPos(Handle, new IntPtr(1) /* HWND_BOTTOM */, x, y, 0, 0, NoSize | NoActivate);
     }
 
     public void SetHidden(bool hidden)
@@ -690,9 +720,7 @@ internal sealed class VideoWindow : Form
         if (hidden)
         {
             _visibleLocation = Location;
-            var vs = SystemInformation.VirtualScreen;
-            var (x, y) = WindowPlacement.OffScreen(vs.Left, vs.Top, vs.Right, vs.Bottom, Width, Height);
-            Location = new Point(x, y);
+            MoveToHiddenSpot();
         }
         else
         {

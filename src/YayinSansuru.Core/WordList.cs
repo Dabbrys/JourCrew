@@ -19,7 +19,20 @@ public sealed partial class WordList
     public static string Normalize(string word) =>
         NonWord().Replace(word.Replace('I', 'ı').Replace('İ', 'i').ToLowerInvariant(), "");
 
-    public WordList(IEnumerable<string> lines)
+    private readonly HashSet<string> _allowExact = new(StringComparer.Ordinal);
+    private readonly List<string> _allowPrefixes = new();
+
+    /// <param name="allow">
+    /// İzin verilen kelimeler (aynı sözdizimi): bunlarla eşleşen kelime yasaklı listeye takılsa da
+    /// bip'lenmez. Ör. yasak <c>göt*</c> + izin <c>götür*</c>: "götten" bip, "götürdü" değil.
+    /// </param>
+    public WordList(IEnumerable<string> lines, IEnumerable<string>? allow = null)
+    {
+        Parse(lines, _exact, _prefixes);
+        if (allow is not null) Parse(allow, _allowExact, _allowPrefixes);
+    }
+
+    private static void Parse(IEnumerable<string> lines, HashSet<string> exact, List<string> prefixes)
     {
         foreach (var line in lines)
         {
@@ -28,17 +41,24 @@ public sealed partial class WordList
             if (raw.EndsWith('*'))
             {
                 var stem = Normalize(raw[..^1]);
-                if (stem.Length > 0) _prefixes.Add(stem);
+                if (stem.Length > 0) prefixes.Add(stem);
             }
             else
             {
                 var w = Normalize(raw);
-                if (w.Length > 0) _exact.Add(w);
+                if (w.Length > 0) exact.Add(w);
             }
         }
     }
 
     public static WordList FromFile(string path) => new(File.ReadAllLines(path));
+
+    /// <summary>Yasaklı + izinli dosyası; izinli dosya yoksa boş sayılır.</summary>
+    public static WordList FromFiles(string wordsPath, string allowPath) =>
+        new(File.ReadAllLines(wordsPath), File.Exists(allowPath) ? File.ReadAllLines(allowPath) : null);
+
+    /// <summary>İzin verilen kayıt sayısı.</summary>
+    public int AllowCount => _allowExact.Count + _allowPrefixes.Count;
 
     public int Count => _exact.Count + _prefixes.Count;
 
@@ -46,6 +66,7 @@ public sealed partial class WordList
     {
         var w = Normalize(word);
         if (w.Length == 0) return false;
+        if (_allowExact.Contains(w) || _allowPrefixes.Any(p => w.StartsWith(p, StringComparison.Ordinal))) return false;
         return _exact.Contains(w) || _prefixes.Any(p => w.StartsWith(p, StringComparison.Ordinal));
     }
 

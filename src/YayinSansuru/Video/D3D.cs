@@ -33,6 +33,35 @@ internal static class D3D
     /// <param name="adapter">Belirli ekran kartı (masaüstü çoğaltma, monitörün bağlı olduğu kartı ister); null = varsayılan.</param>
     public static (ID3D11Device Device, ID3D11DeviceContext Context) CreateDevice(IDXGIAdapter? adapter = null)
     {
+        // Varsayılan kart: dizüstülerde (Intel + NVIDIA/AMD) sıradaki ilk kart çoğu zaman tümleşik
+        // karttır; görüntü orada işlenince yavaşlar. Windows'tan "yüksek performanslı" kartı iste.
+        IDXGIAdapter1? preferred = adapter is null ? HighPerformanceAdapter() : null;
+        try
+        {
+            if (preferred is not null) return Create(preferred);
+        }
+        catch { /* olmazsa varsayılan karta düş */ }
+        finally { preferred?.Dispose(); }
+        return Create(adapter);
+    }
+
+    /// <summary>Windows'un "yüksek performans" tercihine göre ilk ekran kartı (Windows 10 1803+); yoksa null.</summary>
+    public static IDXGIAdapter1? HighPerformanceAdapter()
+    {
+        try
+        {
+            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory6>();
+            var hr = factory.EnumAdapterByGpuPreference(0, GpuPreference.HighPerformance, out IDXGIAdapter1? a);
+            if (hr.Failure || a is null) return null;
+            // Yazılım (Microsoft Basic Render) kartı istemiyoruz.
+            if ((a.Description1.Flags & AdapterFlags.Software) != 0) { a.Dispose(); return null; }
+            return a;
+        }
+        catch { return null; }
+    }
+
+    private static (ID3D11Device Device, ID3D11DeviceContext Context) Create(IDXGIAdapter? adapter)
+    {
         var levels = new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
         var hr = D3D11.D3D11CreateDevice(adapter, adapter is null ? DriverType.Hardware : DriverType.Unknown,
                                          DeviceCreationFlags.BgraSupport, levels,
