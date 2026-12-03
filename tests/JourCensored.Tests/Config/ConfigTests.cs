@@ -1,4 +1,4 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Config;
 
 public class ConfigTests
 {
@@ -106,5 +106,52 @@ public class ConfigTests
     {
         Assert.Equal(CensorMode.Silence, CensorFactory.Create(new AppConfig { CensorMode = "silence" }, _ => { }).Mode);
         Assert.Equal(CensorMode.Beep, CensorFactory.Create(new AppConfig { CensorMode = "garip" }, _ => { }).Mode);
+    }
+
+    // --- config.json dayanıklılığı -------------------------------------------
+    [Fact]
+    public void Config_NullValuesFallBackToDefaults()
+    {
+        var path = TempPath();
+        File.WriteAllText(path, """{ "capture_target": null, "words_file": null, "delay_ms": 1800 }""");
+        var (cfg, _) = AppConfig.Load(path);
+        Assert.Equal("", cfg.CaptureTarget);
+        Assert.Equal("yasakli_kelimeler.txt", cfg.WordsFile);
+        Assert.Equal(1800, cfg.DelayMs);
+    }
+
+    [Fact]
+    public void Config_OneWrongTypedValueKeepsTheRest()
+    {
+        var path = TempPath();
+        File.WriteAllText(path, """{ "delay_ms": 1500.0, "fps": "otuz", "mic_device": "USB" }""");
+        var (cfg, warnings) = AppConfig.Load(path);
+        Assert.Equal(1500, cfg.DelayMs);   // tam sayı olarak okunur
+        Assert.Equal(30, cfg.Fps);         // okunamadı -> varsayılan
+        Assert.Equal("USB", cfg.MicDevice);
+        Assert.Contains(warnings, w => w.Contains("fps"));
+    }
+
+    [Fact]
+    public void Config_ClampsTechnicalFields()
+    {
+        var cfg = new AppConfig { SampleRate = 44100, BlockMs = 0, DriftToleranceMs = 99999 };
+        cfg.Clamp();
+        Assert.Equal(48000, cfg.SampleRate);
+        Assert.Equal(5, cfg.BlockMs);
+        Assert.Equal(1000, cfg.DriftToleranceMs);
+        cfg.SampleRate = 16000;
+        cfg.Clamp();
+        Assert.Equal(16000, cfg.SampleRate);
+    }
+
+    [Fact]
+    public void Config_CorruptFileIsBackedUp()
+    {
+        var path = TempPath();
+        File.WriteAllText(path, "{ bozuk json");
+        var (_, warnings) = AppConfig.Load(path);
+        Assert.Equal("{ bozuk json", File.ReadAllText(path + ".bak"));
+        Assert.Contains(warnings, w => w.Contains("config.json.bak"));
     }
 }

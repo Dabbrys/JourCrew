@@ -139,8 +139,31 @@ dotnet publish src/JourCensored -c Release -r win-x64 --self-contained -p:Publis
 
 The `dist` folder contains `runtimes/` (Whisper's native files) next to the exe; distribute them together.
 
-- `src/JourCensored.Core`: platform-independent logic (delay buffer, censor, filter, word list, settings, frame scheduling, Whisper sliding window). Also tested on Linux.
-- `src/JourCensored`: the Windows app (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, DXGI Desktop Duplication, Direct3D 11, WinForms).
+Layout:
+
+```
+JourCensored.sln
+src/
+  JourCensored.Core/      platform-independent logic; also tested on Linux
+    Audio/                delay buffer, censor, filter, PCM conversion, WAV reading, panic mute
+    Config/               settings (config.json)
+    Hotkeys/              hotkey parsing and matching
+    Update/               version check
+    Video/                frame scheduling, GPU memory, monitor/window selection
+    Vosk/                 Vosk model and grammar helpers
+    Whisper/              sliding window, word timing, Whisper process protocol
+    Words/                banned/allowed word lists
+  JourCensored/           the Windows app (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms)
+    Audio/                audio capture, Whisper/Vosk recognisers, separate Whisper process
+    Video/                capture, delayed video and the stream view window
+    UI/                   main window (MainForm.*.cs parts), wizard, theme
+      Controls/           custom controls
+tests/
+  JourCensored.Tests/     core tests (same folder layout)
+  data/                   Whisper sample audio
+assets/logo/              logo sources
+docs/                     design and plan documents
+```
 - `JourCensored.exe --whisper-selftest <model.bin> <audio.wav>`: checks that Whisper loads and transcribes the audio (result in `selftest.txt`). `--shader-selftest` checks that the video shader compiles.
 
 On every push to `main` and `ccr-*`, GitHub Actions runs the tests on Windows, builds the exe, compiles the shader, tests Whisper with `tests/data/tr-ornek.wav` and uploads the zip; pushing a `v*` tag publishes it to Releases.

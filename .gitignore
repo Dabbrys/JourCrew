@@ -4,6 +4,7 @@ Thumbs.db
 
 # Editör / IDE
 .vscode/
+.vs/
 .idea/
 *.swp
 
@@ -12,14 +13,8 @@ Thumbs.db
 .env.*
 !.env.example
 
-# Bağımlılıklar ve derleme çıktıları
-node_modules/
-__pycache__/
-*.pyc
-.venv/
-venv/
+# Derleme çıktıları
 dist/
-build/
 
 # Loglar
 *.log

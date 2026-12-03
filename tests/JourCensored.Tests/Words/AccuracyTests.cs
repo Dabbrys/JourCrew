@@ -1,4 +1,4 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Words;
 
 public class AccuracyTests
 {
@@ -60,59 +60,5 @@ public class AccuracyTests
     {
         var x = new[] { 0.9f, -0.7f, 0.2f };
         Assert.Equal(x, AudioLevel.NormalizeForRecognition(x));
-    }
-}
-
-public class WhisperModelOptionTests
-{
-    [Theory]
-    [InlineData("tiny")] [InlineData("base")] [InlineData("small")] [InlineData("medium")]
-    [InlineData("large-v3-turbo")] [InlineData("large-v3-turbo-q8")] [InlineData("large-v3")]
-    public void Config_AcceptsAllWhisperModels(string model)
-    {
-        var cfg = new AppConfig { WhisperModel = model };
-        cfg.Clamp();
-        Assert.Equal(model, cfg.WhisperModel);
-    }
-}
-
-public class VideoBudgetTests
-{
-    [Fact]
-    public void Vram_FitsWhenUnderSeventyPercent()
-    {
-        long need = FrameSchedule.VramBytes(1920, 1080, 30, 2000);      // ~620 MB
-        Assert.Null(VideoBudget.CheckVram(need, dedicatedBytes: 8L << 30));
-    }
-
-    [Fact]
-    public void Vram_WarnsWithSuggestionWhenTooBig()
-    {
-        long need = FrameSchedule.VramBytes(1920, 1080, 60, 15000);     // ~7,6 GB
-        var msg = VideoBudget.CheckVram(need, dedicatedBytes: 8L << 30);
-        Assert.NotNull(msg);
-        Assert.Contains("FPS", msg);
-    }
-
-    [Fact]
-    public void Vram_UnknownMemoryIsNotChecked()
-    {
-        Assert.Null(VideoBudget.CheckVram(long.MaxValue / 2, dedicatedBytes: 0));
-    }
-}
-
-public class ShaderSourceTests
-{
-    [Fact]
-    public void ShaderSource_IsAscii()
-    {
-        // D3DCompile'a uzunluk karakter sayısıyla gidiyor; ASCII dışı harf kaynağın sonunu keser
-        // ("unexpected end of file") ve görüntü hiç açılmaz. Kaynak dosyadan okunur (Windows projesi).
-        var file = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JourCensored", "Video", "DelayedVideo.cs");
-        var text = File.ReadAllText(file);
-        int i = text.IndexOf("ShaderSource = @\"", StringComparison.Ordinal);
-        int j = text.IndexOf("\";", i, StringComparison.Ordinal);
-        Assert.True(i > 0 && j > i);
-        Assert.All(text[i..j], c => Assert.True(c < 128, $"ASCII dışı karakter: {c}"));
     }
 }

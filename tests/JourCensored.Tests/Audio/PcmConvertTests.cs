@@ -1,4 +1,4 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Audio;
 
 public class PcmConvertTests
 {
@@ -55,5 +55,38 @@ public class PcmConvertTests
         var r = new LinearResampler(1000, 2000, 1);
         var y = r.Process(new[] { 0f, 1f, 2f, 3f });
         Assert.Equal(new[] { 0f, 0.5f, 1f, 1.5f, 2f, 2.5f }, y[..6]);
+    }
+
+    // --- Kanal dönüşümü ---------------------------------------------------------
+    [Fact]
+    public void Remix_SurroundKeepsCenterInBothSides()
+    {
+        // 5.1: FL FR FC LFE BL BR — yalnızca orta kanalda ses var
+        var y = PcmConvert.Remix(new[] { 0f, 0f, 1f, 0f, 0f, 0f }, 6, 2);
+        Assert.True(y[0] > 0.5f && y[1] > 0.5f);
+        Assert.Equal(y[0], y[1]);
+    }
+
+    [Fact]
+    public void Remix_SurroundRearGoesToItsSide()
+    {
+        var y = PcmConvert.Remix(new[] { 0f, 0f, 0f, 0f, 1f, 0f }, 6, 2); // yalnızca BL
+        Assert.True(y[0] > 0.5f);
+        Assert.Equal(0f, y[1]);
+    }
+
+    [Fact]
+    public void MicMono_IgnoresDeadChannel()
+    {
+        var x = new float[200];
+        for (int i = 0; i < 100; i++) x[2 * i] = (i % 2 == 0) ? 0.5f : -0.5f; // sağ kanal ölü
+        var y = PcmConvert.MicToMono(x, 2);
+        Assert.All(y, v => Assert.Equal(0.5f, Math.Abs(v)));
+    }
+
+    [Fact]
+    public void MicMono_AveragesWhenBothChannelsLive()
+    {
+        Assert.Equal(new[] { 0.5f }, PcmConvert.MicToMono(new[] { 0.4f, 0.6f }, 2));
     }
 }

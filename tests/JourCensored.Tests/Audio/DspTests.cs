@@ -1,4 +1,4 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Audio;
 
 public class DspTests
 {

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Words;
 
 public class WordListTests
 {

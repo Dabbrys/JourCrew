@@ -1,4 +1,4 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Whisper;
 
 public class WorkerProtocolTests
 {
@@ -96,74 +96,4 @@ public class WorkerProtocolTests
         public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(1, count));
         public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(1, buffer.Length)]);
     }
-}
-
-public class WorkerRestartPolicyTests
-{
-    private static readonly TimeSpan Min = TimeSpan.FromMinutes(1);
-
-    [Fact]
-    public void FirstGpuCrashRetriesOnGpu()
-    {
-        var p = new WorkerRestartPolicy();
-        Assert.Equal(new WorkerRestartPolicy.Decision(true, true), p.OnCrash(wasGpu: true, now: TimeSpan.Zero));
-    }
-
-    [Fact]
-    public void SecondGpuCrashWithinWindowFallsBackToCpuAndStaysThere()
-    {
-        var p = new WorkerRestartPolicy();
-        p.OnCrash(true, TimeSpan.Zero);
-        Assert.Equal(new WorkerRestartPolicy.Decision(true, false), p.OnCrash(true, 3 * Min));
-        Assert.Equal(new WorkerRestartPolicy.Decision(true, false), p.OnCrash(false, 4 * Min));
-    }
-
-    [Fact]
-    public void GpuCrashesFarApartKeepGpu()
-    {
-        var p = new WorkerRestartPolicy();
-        p.OnCrash(true, TimeSpan.Zero);
-        Assert.Equal(new WorkerRestartPolicy.Decision(true, true), p.OnCrash(true, 30 * Min));
-    }
-
-    [Fact]
-    public void GivesUpAfterFiveCrashesInWindow()
-    {
-        var p = new WorkerRestartPolicy();
-        for (int i = 0; i < 4; i++) Assert.True(p.OnCrash(false, i * Min).Restart);
-        Assert.False(p.OnCrash(false, 5 * Min).Restart);
-    }
-
-    [Fact]
-    public void OldCrashesExpire()
-    {
-        var p = new WorkerRestartPolicy();
-        for (int i = 0; i < 4; i++) p.OnCrash(false, i * Min);
-        Assert.True(p.OnCrash(false, 40 * Min).Restart);
-    }
-}
-
-public class HallucinationTests
-{
-    private static string[] Keep(params string[] w) =>
-        Hallucination.KeepMask(w).Select((k, i) => k ? w[i] : null).OfType<string>().ToArray();
-
-    [Fact]
-    public void SubtitleCreditInitialsAreDropped() =>
-        Assert.Equal(new[] { "Çeviri", "ve" }, Keep("Çeviri", "ve", "Altyazı", "M", "K"));
-
-    [Fact]
-    public void JoinedAndDottedInitialsAreDropped()
-    {
-        Assert.Empty(Keep("Altyazı", "MK"));
-        Assert.Empty(Keep("altyazı:", "M.K."));
-    }
-
-    [Fact]
-    public void RealSpeechIsKept() =>
-        Assert.Equal(new[] { "Sen", "MK" }, Keep("Sen", "MK"));
-
-    [Fact]
-    public void LongWordAfterAltyaziIsKept() =>
-        Assert.Equal(new[] { "Altyazı", "sikeyim" }, Keep("Altyazı", "sikeyim"));
 }

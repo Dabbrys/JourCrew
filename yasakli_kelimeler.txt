@@ -1,8 +1,0 @@
-# Her satıra bir kelime yazın. # ile başlayan satırlar yok sayılır.
-#
-#   kelime    -> yalnızca bu kelime
-#   kelime*   -> bu kökle başlayan her şey (ekli halleri dahil: kelimeler, kelimeyi...)
-#
-# Örnek (kendi listenizle değiştirin):
-ornekkelime
-ornekkok*

@@ -1,8 +1,9 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Audio;
 
 public class BufferTests
 {
     const int Rate = 1000; // testte küçük örnekleme hızı yeterli
+
     const int Block = 10;
 
     /// <summary>Sinyali bloklar halinde it, aynı hızda çek (tam senkron cihazlar).</summary>
@@ -130,5 +131,17 @@ public class BufferTests
     {
         Assert.Throws<ArgumentException>(() => new Censor(Rate, mode: CensorMode.Sound));
         Assert.Throws<ArgumentException>(() => new Censor(Rate, mode: CensorMode.Sound, sound: Array.Empty<float>()));
+    }
+
+    // --- Ses/görüntü senkronu ---------------------------------------------------
+    [Fact]
+    public void DelayFifo_CurrentDelayStaysWithinTargetAndTolerance()
+    {
+        var fifo = new DelayFifo(1, 100, 30);
+        Assert.Equal(100, fifo.CurrentDelayFrames);          // boşken hedef
+        fifo.Push(new float[120]);
+        Assert.Equal(120, fifo.CurrentDelayFrames);
+        fifo.Push(new float[500]);
+        Assert.Equal(130, fifo.CurrentDelayFrames);          // tolerans üstü sıkıştırılır
     }
 }

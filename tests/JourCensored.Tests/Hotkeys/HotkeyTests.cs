@@ -1,4 +1,4 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Hotkeys;
 
 public class HotkeyTests
 {

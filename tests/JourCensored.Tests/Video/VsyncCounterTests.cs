@@ -1,4 +1,4 @@
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Video;
 
 public class VsyncCounterTests
 {

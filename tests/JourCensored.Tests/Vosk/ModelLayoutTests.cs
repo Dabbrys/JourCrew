@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace JourCensored.Tests;
+namespace JourCensored.Tests.Vosk;
 
 /// <summary>
 /// vosk-model-small-tr-0.3 eski "düz" yerleşimde gelir: final.mdl, HCLr.fst, Gr.fst kök klasörde,
