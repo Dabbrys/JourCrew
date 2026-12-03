@@ -96,6 +96,14 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// <summary>Yayın Görüntüsü penceresine saniyede çizilen kare (Live Studio'nun alabileceği en fazla).</summary>
     public double RenderFps { get; private set; }
 
+    /// <summary>Yayın Görüntüsü penceresinin bulunduğu monitörün yenileme hızı (Windows'un kare istatistiğinden; bilinmiyorsa 0).</summary>
+    public double MonitorHz => _vsync.MonitorHz;
+
+    /// <summary>Saniyede kaçan yenileme: monitör yeni kare bekledi ama çizim yetişmedi (ekran kartı meşgul).</summary>
+    public double MissedPerSecond => _vsync.MissedPerSecond;
+
+    private readonly VsyncCounter _vsync = new();
+
     /// <summary>Görüntüyü işleyen ekran kartının adı.</summary>
     public string AdapterName { get; private set; } = "";
 
@@ -294,7 +302,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         factory.MakeWindowAssociation(hwnd, WindowAssociationFlags.IgnoreAll);
         // Çizim monitör yenilemesine bağlı: her turda ekran yeni kare almaya hazır olana kadar beklenir.
         using var sc2 = _swap.QueryInterface<IDXGISwapChain2>();
-        sc2.MaximumFrameLatency = 1;
+        // 2: ekran kartı bir an oyun/Whisper ile meşgul olursa sıradaki kare hazır bekler, yenileme kaçmaz.
+        // Gecikmeyi ~1 kare (16 ms) artırır; saniyelerce geciktirilen yayında önemsiz.
+        sc2.MaximumFrameLatency = 2;
         _frameWaitable = sc2.FrameLatencyWaitableObject;
     }
 
@@ -556,6 +566,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                     RenderFps = presented * (double)freq / (t - fpsStart);
                     presented = 0;
                     fpsStart = t;
+                    SampleVsync(t, freq);
                 }
                 // Görünmüyorsa (ör. tam ekran başka uygulama) vsync beklemez: boşa dönmesin.
                 if (hr.Code == DxgiStatusOccluded || _frameWaitable == IntPtr.Zero) Thread.Sleep(fallbackMs);
@@ -570,6 +581,17 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             timeEndPeriod(1);
             Mmcss.Leave(mmcss);
         }
+    }
+
+    private void SampleVsync(long t, long freq)
+    {
+        try
+        {
+            var r = _swap!.GetFrameStatistics(out var st);
+            if (r.Success) _vsync.Sample(st.PresentCount, st.SyncRefreshCount, t, freq);
+            else _vsync.Reset(); // pencere gizli/taşındı vb.: istatistik yok
+        }
+        catch { _vsync.Reset(); }
     }
 
     /// <summary>"Yayın Görüntüsü" penceresinin konumu (ayarlara kaydetmek için).</summary>
