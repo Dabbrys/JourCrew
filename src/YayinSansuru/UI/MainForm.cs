@@ -83,7 +83,7 @@ public sealed class MainForm : Form
     // Ana sayfa: hızlı ayarlar (asıl denetimlerle eşlenir)
     private readonly TrackBar _qDelay = new() { Minimum = 3, Maximum = AppConfig.MaxDelayMs / 100, TickStyle = TickStyle.None, AutoSize = false, Height = 30, Dock = DockStyle.Top };
     private readonly Label _qDelayVal = new() { AutoSize = true, Font = Theme.Mono, ForeColor = Theme.Muted, Anchor = AnchorStyles.Right };
-    private readonly RoundButton[] _qSounds = { new(RoundButton.Style.Segment) { Text = "Bip" }, new(RoundButton.Style.Segment) { Text = "Sessizlik" }, new(RoundButton.Style.Segment) { Text = "Ses dosyası" } };
+    private readonly RoundButton[] _qSounds = { new(RoundButton.Style.Segment) { Text = "Bip" }, new(RoundButton.Style.Segment) { Text = "Sessiz" }, new(RoundButton.Style.Segment) { Text = "Dosya" } };
     private readonly ComboBox _qModel = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly ComboBox _qSource = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private bool _syncing;
@@ -179,6 +179,16 @@ public sealed class MainForm : Form
         Theme.Apply(this);
         ResumeLayout(false);
         _status.Set("Durdu", StatusPill.State.Idle);
+        // Küçük ekranlarda pencere ekrandan taşmasın.
+        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        if (Width > wa.Width || Height > wa.Height)
+        {
+            MinimumSize = new Size(Math.Min(MinimumSize.Width, wa.Width), Math.Min(MinimumSize.Height, wa.Height));
+            Size = new Size(Math.Min(Width, wa.Width), Math.Min(Height, wa.Height));
+        }
+        StartPosition = FormStartPosition.CenterScreen;
+        // CI ekran görüntüsü için: JC_PAGE ortam değişkeni açılış sayfasını seçer.
+        if (Environment.GetEnvironmentVariable("JC_PAGE") is { Length: > 0 } startPage) ShowPage(startPage);
         LoadValues();
         LoadDevices();
         LoadSources();
@@ -327,7 +337,7 @@ public sealed class MainForm : Form
         };
         var footer = new Label
         {
-            Dock = DockStyle.Bottom, AutoSize = false, Height = 92, Font = Theme.Small, ForeColor = Theme.Muted, BackColor = Theme.Input,
+            Dock = DockStyle.Bottom, AutoSize = false, Height = 112, Font = Theme.Small, ForeColor = Theme.Muted, BackColor = Theme.Input,
             Padding = new Padding(10, 8, 10, 8),
             Text = $"TikTok LIVE Studio:\nPencere yakalama → \"{DelayedVideo.WindowTitle}\"\nMikrofon → CABLE Output",
         };
