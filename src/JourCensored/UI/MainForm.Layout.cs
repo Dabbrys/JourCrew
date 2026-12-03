@@ -111,7 +111,7 @@ public sealed partial class MainForm
 
     private void ShowPage(string name)
     {
-        if (!_pages.TryGetValue(name, out var target)) return;
+        if (!_pages.ContainsKey(name)) return;
         _page = name;
         _pagesHost.SuspendLayout();
         foreach (var (n, p) in _pages) p.Visible = n == name;

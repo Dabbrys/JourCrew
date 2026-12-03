@@ -16,8 +16,6 @@ public sealed class FrameSchedule
     private int _writing = -1;
     private int _shown = -1;
 
-    public int SlotCount => _times.Length;
-
     /// <summary>Halka boyutu: gecikme + en büyük ince ayar kadar kare + 4 yedek.</summary>
     public static int Capacity(int fps, int delayMs, int maxOffsetMs = AppConfig.MaxOffsetMs) =>
         (int)Math.Ceiling((delayMs + maxOffsetMs) * fps / 1000.0) + 4;

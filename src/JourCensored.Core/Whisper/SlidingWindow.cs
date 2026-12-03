@@ -14,7 +14,6 @@ public sealed class SlidingWindow
     private long _lastTaken;
 
     public int Rate { get; }
-    public int WindowSamples => _ring.Length;
 
     /// <param name="silenceRms">
     /// Pencerenin en gürültülü 30 ms'lik diliminin RMS'i bunun altındaysa pencere sessizdir.

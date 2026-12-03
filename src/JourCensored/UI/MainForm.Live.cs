@@ -19,8 +19,9 @@ public sealed partial class MainForm
         while (_logQ.TryDequeue(out var msg))
         {
             any = true;
-            var time = DateTime.Now.ToString("HH:mm:ss");
-            bool beep = msg.StartsWith("[BİP]"), warn = msg.StartsWith("UYARI") || msg.StartsWith("HATA") || msg.StartsWith("!!");
+            var time = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            bool beep = msg.StartsWith("[BİP]", StringComparison.Ordinal);
+            bool warn = msg.StartsWith("UYARI", StringComparison.Ordinal) || msg.StartsWith("HATA", StringComparison.Ordinal);
             var color = beep ? Theme.BeepText : warn ? Theme.Warn : Theme.Text;
             _log.SelectionStart = _log.TextLength;
             _log.SelectionLength = 0;
@@ -29,11 +30,11 @@ public sealed partial class MainForm
             if (beep) _lastBeepAt = DateTime.Now;
             if (AsrSpeed.Match(msg) is { Success: true } m)
             {
-                _asrMs = int.Parse(m.Groups[1].Value);
-                _asrRecMs = int.Parse(m.Groups[2].Value);
+                _asrMs = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                _asrRecMs = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
             }
             // Ana sayfada yalnız önemli olaylar: ayrıntılı tanı ve "Duyulan" satırları Kayıt'ta kalır.
-            if (!msg.StartsWith(' ') && !msg.StartsWith("Duyulan"))
+            if (!msg.StartsWith(' ') && !msg.StartsWith("Duyulan", StringComparison.Ordinal))
                 _events.Add(time, msg, beep ? Theme.BeepText : warn ? Theme.Warn : Theme.TextSoft);
         }
         if (any)
