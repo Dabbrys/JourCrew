@@ -99,6 +99,35 @@ public static class SelfTest
         return code;
     }
 
+    /// <summary><c>--adapter-selftest</c>: ekran kartı adı/belleği doğrudan GetDesc1 ile okunabiliyor mu.</summary>
+    public static int RunAdapter()
+    {
+        var lines = new List<string>();
+        int code = 0;
+        try
+        {
+            var (dev, ctx) = Video.D3D.CreateDevice();
+            using (dev)
+            using (ctx)
+            {
+                using var dxgi = dev.QueryInterface<Vortice.DXGI.IDXGIDevice>();
+                using var a0 = dxgi.GetAdapter();
+                using var a1 = a0.QueryInterface<Vortice.DXGI.IDXGIAdapter1>();
+                var (name, vendor, vram) = Video.DelayedVideo.ReadAdapterDesc(a1.NativePointer);
+                lines.Add($"Kart: {name}, üretici 0x{vendor:X4}, {vram / 1048576} MB");
+                if (string.IsNullOrWhiteSpace(name)) code = 1;
+            }
+        }
+        catch (Exception e)
+        {
+            lines.Add($"HATA: {e}");
+            code = 1;
+        }
+        foreach (var l in lines) Console.WriteLine(l);
+        try { File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "selftest.txt"), lines); } catch { }
+        return code;
+    }
+
     public static int RunWhisper(string modelPath, string wavPath)
     {
         var lines = new List<string>();

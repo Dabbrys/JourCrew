@@ -197,7 +197,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private delegate int GetDesc1Fn(IntPtr self, out DxgiAdapterDesc1 desc);
 
     /// <summary>IDXGIAdapter1::GetDesc1 (sanal tablo 10. sıra) doğrudan çağrılır.</summary>
-    private static (string Name, uint VendorId, long Vram) ReadAdapterDesc(IntPtr adapter1)
+    internal static (string Name, uint VendorId, long Vram) ReadAdapterDesc(IntPtr adapter1)
     {
         IntPtr vtbl = Marshal.ReadIntPtr(adapter1);
         var fn = Marshal.GetDelegateForFunctionPointer<GetDesc1Fn>(Marshal.ReadIntPtr(vtbl, 10 * IntPtr.Size));
