@@ -21,6 +21,7 @@ public sealed class MainForm : Form
     private bool _shownOnce;
     private bool _exiting;
     private bool _trayHintShown;
+    private readonly bool _firstRun;
 
     private readonly ConcurrentQueue<string> _logQ = new();
     private AudioEngine? _audio;
@@ -164,6 +165,7 @@ public sealed class MainForm : Form
         _startHidden = startHidden;
         Directory.SetCurrentDirectory(_base);
         _cfgPath = Path.Combine(_base, "config.json");
+        _firstRun = !File.Exists(_cfgPath);
         var (cfg, warnings) = AppConfig.Load(_cfgPath);
         _cfg = cfg;
         _cfg.ModelPath = Path.Combine(_base, "models", ModelDownloader.ModelName);
@@ -194,7 +196,10 @@ public sealed class MainForm : Form
         }
         StartPosition = FormStartPosition.CenterScreen;
         // CI ekran görüntüsü için: JC_PAGE ortam değişkeni açılış sayfasını seçer.
-        if (Environment.GetEnvironmentVariable("JC_PAGE") is { Length: > 0 } startPage) ShowPage(startPage);
+        var startPage = Environment.GetEnvironmentVariable("JC_PAGE");
+        if (startPage is { Length: > 0 } && startPage != "Sihirbaz") ShowPage(startPage);
+        // İlk açılışta (ayar dosyası yoktu) kurulum sihirbazı; CI ekran görüntüsü için JC_PAGE=Sihirbaz.
+        if ((_firstRun && !_startHidden && string.IsNullOrEmpty(startPage)) || startPage == "Sihirbaz") Shown += (_, _) => BeginInvoke(OpenWizard);
         LoadValues();
         LoadDevices();
         LoadSources();
@@ -534,6 +539,10 @@ public sealed class MainForm : Form
 
         // Ayarlar
         var gen = Grid();
+        var wizBtn = new Button { Text = "Kurulum sihirbazını aç", AutoSize = true };
+        wizBtn.Click += (_, _) => OpenWizard();
+        Section(gen, "Kurulum");
+        Row(gen, "", wizBtn);
         Section(gen, "Başlangıç");
         Row(gen, "", _winStart);
         Row(gen, "", _autoStart);
@@ -586,7 +595,12 @@ public sealed class MainForm : Form
 
         var checkCard = new Card();
         checkCard.Controls.Add(_checklist);
-        checkCard.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 38, Controls = { Heading("Hazırlık") } });
+        var wizLink = new LinkLabel { Text = "Kurulum sihirbazı", AutoSize = true, Dock = DockStyle.Right, Font = Theme.Small, Padding = new Padding(0, 4, 0, 0) };
+        wizLink.LinkClicked += (_, _) => OpenWizard();
+        var checkHead = new Panel { Dock = DockStyle.Top, Height = 38 };
+        checkHead.Controls.Add(Heading("Hazırlık"));
+        checkHead.Controls.Add(wizLink);
+        checkCard.Controls.Add(checkHead);
         _checklist.ItemClicked += ShowPage;
 
         var quick = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
@@ -1413,6 +1427,44 @@ public sealed class MainForm : Form
                      : new(false, "Yayın Görüntüsü gizli değil", "Gizleyin (yoksa sonsuz ayna)", PVideo));
         _checklist.SetItems(items);
         UpdateLiveStats();
+    }
+
+    // ------------------------------------------------------------------ sihirbaz
+    private void OpenWizard()
+    {
+        if (_audio is not null || _video is not null || _starting)
+        {
+            Warn("Kurulum sihirbazı", "Sihirbazı açmak için önce sansürü durdurun (Durdur).", quiet: false);
+            return;
+        }
+        ShowNormal();
+        LoadSources();
+        var sources = _source.Items.Cast<string>().Zip(_sourceValues).Where(p => !p.First.EndsWith("(şu an kapalı)")).ToList();
+        using var w = new SetupWizard(_base, Collect(), sources);
+        var ok = w.ShowDialog(this) == DialogResult.OK;
+        // İptal edilse de bir daha her açılışta kendiliğinden açılmasın.
+        if (!File.Exists(_cfgPath)) try { _cfg.Save(_cfgPath); } catch { }
+        if (!ok || w.Result is not { } r) return;
+
+        // Sihirbazın seçimlerini asıl denetimlere yaz; kaydetme/doğrulama her zamanki yoldan.
+        LoadDevices();
+        void Pick(ComboBox cb, string value) { if (cb.Items.Contains(value)) cb.SelectedItem = value; }
+        Pick(_mic, r.Mic);
+        Pick(_game, r.Game);
+        Pick(_out, r.Output);
+        _engine.SelectedIndex = 0; // Whisper
+        _wModel.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, r.WhisperModel));
+        _wGpu.Checked = r.Gpu;
+        int si = _sourceValues.IndexOf(r.SourceValue);
+        if (si >= 0) _source.SelectedIndex = si;
+        _cfg.VideoWindowHidden = r.HideView;
+        if (r.AddDefaultList) AddDefaultProfanity();
+        SaveWords();
+        UpdateWhisperState();
+        if (!SaveSettings(showStatus: true)) return;
+        Log("Kurulum sihirbazı tamamlandı.");
+        ShowPage(PHome);
+        if (r.StartNow) StartAll();
     }
 
     // ------------------------------------------------------------------ güncelleme

@@ -29,6 +29,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
 
 1. GitHub'da **Releases** bölümünden `JourCensored.zip`'i (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts → JourCensored**) indirin. Zip'in **tamamını** kendi oluşturacağınız bir klasöre açın, ör. `C:\JourCensored`. `runtimes` klasörü exe'nin yanında kalmalı (Whisper onu kullanır).
 2. `JourCensored.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
+   İlk açılışta **Kurulum sihirbazı** açılır ve aşağıdaki adımları sırayla yaptırır (VB-Cable, ses, Whisper modeli, görüntü, kelimeler, Live Studio). Sonradan **Ana Sayfa → Hazırlık → Kurulum sihirbazı** ya da **Ayarlar** sayfasından yeniden açabilirsiniz. Aşağıdaki adımlar elle ayar içindir.
 3. **Sansür** sayfası (sol menü):
    - **Tanıma motoru**: Whisper.
    - **Whisper modeli** (küçükten büyüğe: hız azalır, isabet artar):
@@ -57,7 +58,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
    kelime      <- yalnızca bu kelime
    kelime*     <- bu kökle başlayan her şey (kelimeler, kelimeyi, kelimeci...)
    ```
-   Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. Masum kelimelerle başlayan köklere dikkat: `göt*` "götür"ü, `am*` "ama"yı da yakalar; hazır liste bu yüzden onları tek tek yazar.
+   Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. Masum kelimelerle başlayan köklere dikkat: `göt*` "götür"ü, `am*` "ama"yı da yakalar; hazır liste bu yüzden onları tek tek yazar. Ya da masum kelimeyi sağdaki **İzin verilen** kutusuna yazın (ör. `götür*`): oraya yazılan kelime yasaklı listeye takılsa da bip'lenmez (`izinli_kelimeler.txt`).
 7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. **Ana Sayfa** canlı durumu (mikrofon, bip sayısı, fps, tanıma hızı), **Hazırlık** listesini (eksik bir şey varsa tıklayınca ilgili sayfa açılır) ve **Son olaylar**ı gösterir. Algılanan kelimeler kırmızı `[BİP]` satırları olarak görünür; tüm ayrıntı **Kayıt** sayfasındadır.
 
 Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner.
@@ -86,6 +87,10 @@ Pencere ekrana sığacak boyutta açılır. Live Studio pencereyi göründüğü
 1. Oyunu açın.
 2. `JourCensored.exe` → **▶ Başlat**.
 3. TikTok LIVE Studio'da yayını başlatın.
+
+## Güncelleme
+
+Program açılışta GitHub'da yeni sürüm olup olmadığına bakar (**Ayarlar**'dan kapatılabilir). Varsa **Ana Sayfa**'da şerit çıkar; sansür dururken **Güncelle**'ye basın: yeni sürüm indirilir, program kapanıp yeniden açılır. Ayarlarınız, kelime listeleriniz ve indirilmiş modeller korunur.
 
 ## Yayın sırasında
 

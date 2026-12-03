@@ -60,7 +60,7 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $pages = @{ "ui-1-home.png" = "Ana Sayfa"; "ui-2-censor.png" = "Sansür"; "ui-3-audio.png" = "Ses"; "ui-4-keys.png" = "Kısayollar"; "ui-5-video.png" = "Görüntü" }
+          $pages = @{ "ui-1-home.png" = "Ana Sayfa"; "ui-2-censor.png" = "Sansür"; "ui-3-audio.png" = "Ses"; "ui-4-keys.png" = "Kısayollar"; "ui-5-video.png" = "Görüntü"; "ui-6-wizard.png" = "Sihirbaz"; "ui-7-words.png" = "Yasaklı Kelimeler" }
           New-Item -ItemType Directory -Force shots | Out-Null
           foreach ($k in $pages.Keys) {
             $env:JC_PAGE = $pages[$k]

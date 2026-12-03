@@ -31,6 +31,7 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
 
 1. Download `JourCensored.zip` from **Releases** (or **Actions → Windows exe** → latest successful run → **Artifacts → JourCensored**). Extract the **whole** zip into a folder you create, e.g. `C:\JourCensored`. The `runtimes` folder must stay next to the exe (Whisper uses it).
 2. Run `JourCensored.exe`. If Windows warns about an "unknown publisher", click **More info → Run anyway**.
+   On first start the **Kurulum sihirbazı** (Setup wizard) opens and walks you through the steps below (VB-Cable, audio, Whisper model, video, words, Live Studio). Reopen it later from **Ana Sayfa → Hazırlık → Kurulum sihirbazı** or the **Ayarlar** (Settings) page. The steps below are for manual setup.
 3. **Sansür** (Censor) page (left menu):
    - **Tanıma motoru** (Recognition engine): Whisper.
    - **Whisper modeli** (Whisper model) — from small to large: slower, but more accurate:
@@ -59,7 +60,7 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
    word      <- only this word
    word*     <- everything starting with this root (words, wordy, ...)
    ```
-   Turkish words take suffixes, so putting `*` after the root is recommended. Beware of roots that start innocent words: `göt*` also catches "götür" (carry), `am*` also catches "ama" (but); the ready-made list writes those forms out one by one for that reason. You can add words in any language.
+   Turkish words take suffixes, so putting `*` after the root is recommended. Beware of roots that start innocent words: `göt*` also catches "götür" (carry), `am*` also catches "ama" (but); the ready-made list writes those forms out one by one for that reason. Or write the innocent word in the **İzin verilen** (Allowed) box on the right (e.g. `götür*`): words there are never beeped, even if the banned list matches them (`izinli_kelimeler.txt`). You can add words in any language.
 7. **▶ Başlat** (Start). The **Yayın Görüntüsü** (Stream View) window opens. **Ana Sayfa** (Home) shows live status (mic, beep count, fps, recognition speed), the **Hazırlık** (Setup) checklist (click a missing item to open the page that fixes it) and **Son olaylar** (Recent events). Detected words appear as red `[BİP]` lines; full details are on the **Kayıt** (Log) page.
 
 Settings are saved as `config.json` and words as `yasakli_kelimeler.txt` next to the exe. Models are downloaded into the `models` folder.
@@ -88,6 +89,10 @@ The window opens sized to fit your screen. Live Studio captures the window at it
 1. Start the game.
 2. `JourCensored.exe` → **▶ Başlat** (Start).
 3. Start the stream in TikTok LIVE Studio.
+
+## Updates
+
+On start the program checks GitHub for a new release (can be turned off in **Ayarlar**). If there is one, a bar appears on **Ana Sayfa**; while censoring is stopped, press **Güncelle** (Update): the new version is downloaded and the program restarts. Your settings, word lists and downloaded models are kept.
 
 ## While streaming
 
