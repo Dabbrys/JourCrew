@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace JourCensored.Core;
+namespace JourCensored.Core.Words;
 
 /// <summary>
 /// Yasaklı kelime listesi. İki tür kayıt vardır:

@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace JourCensored.Core;
+namespace JourCensored.Core.Audio;
 
 /// <summary>WAV dosyasını mono float olarak okur (sansür sesi için).</summary>
 public static class WavReader

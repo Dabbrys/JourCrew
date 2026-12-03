@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Video;
 
 /// <summary>
 /// Swapchain kare istatistiklerinden (DXGI_FRAME_STATISTICS) monitör yenileme hızını ve

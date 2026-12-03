@@ -1,5 +1,3 @@
-using JourCensored.Core;
-
 namespace JourCensored.Tests;
 
 public class UpdateCheckTests

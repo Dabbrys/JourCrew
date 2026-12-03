@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using JourCensored.Core;
 
 namespace JourCensored.UI;
 

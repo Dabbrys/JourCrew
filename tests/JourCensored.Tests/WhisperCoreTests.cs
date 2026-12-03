@@ -1,5 +1,3 @@
-using JourCensored.Core.Whisper;
-
 namespace JourCensored.Tests;
 
 public class WhisperCoreTests

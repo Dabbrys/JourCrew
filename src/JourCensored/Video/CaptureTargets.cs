@@ -78,7 +78,7 @@ public static class CaptureTargets
     public static IntPtr FindWindow(string title)
     {
         var wins = Windows();
-        int i = JourCensored.Core.WindowMatch.Find(wins.Select(w => w.Title).ToList(), title);
+        int i = WindowMatch.Find(wins.Select(w => w.Title).ToList(), title);
         return i < 0 ? IntPtr.Zero : wins[i].Hwnd;
     }
 }

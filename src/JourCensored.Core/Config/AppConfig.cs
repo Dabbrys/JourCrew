@@ -3,7 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace JourCensored.Core;
+namespace JourCensored.Core.Config;
 
 /// <summary>config.json ayarları. Anahtar adları Python sürümüyle aynıdır.</summary>
 public sealed class AppConfig

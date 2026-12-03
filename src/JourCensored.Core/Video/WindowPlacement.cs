@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Video;
 
 /// <summary>Yayın Görüntüsü penceresini görünür masaüstünün dışına taşımak için konum.</summary>
 public static class WindowPlacement

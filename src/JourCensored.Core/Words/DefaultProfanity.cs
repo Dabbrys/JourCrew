@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Words;
 
 /// <summary>
 /// Hazır Türkçe küfür listesi ("Hazır Türkçe küfür listesini ekle" düğmesi).

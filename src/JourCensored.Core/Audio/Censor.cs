@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Audio;
 
 public enum CensorMode { Beep, Silence, Sound }
 

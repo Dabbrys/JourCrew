@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Hotkeys;
 
 /// <summary>
 /// "Ctrl+Shift+M", "F9", "Mouse4" gibi metni (değiştirici bayrakları, sanal tuş kodu) çiftine

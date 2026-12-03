@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Video;
 
 /// <summary>Görüntü gecikmesi halkasının ekran kartı belleğine sığıp sığmadığı.</summary>
 public static class VideoBudget

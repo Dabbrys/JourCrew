@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Audio;
 
 /// <summary>
 /// Bir ses kaynağını sabit süre geciktiren tampon (kanallar iç içe, float).

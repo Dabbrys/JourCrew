@@ -12,7 +12,7 @@ public static class ModelDownloader
     {
         Directory.CreateDirectory(modelsDir);
         var target = Path.Combine(modelsDir, ModelName);
-        if (Core.ModelFiles.LooksValid(target)) return target;
+        if (ModelFiles.LooksValid(target)) return target;
         if (Directory.Exists(target)) Directory.Delete(target, true); // yarım kalmış indirme
         var zip = target + ".zip";
         using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })

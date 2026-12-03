@@ -1,7 +1,5 @@
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
-using JourCensored.Core;
-using JourCensored.Core.Whisper;
 
 namespace JourCensored.Audio;
 

@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Audio;
 
 /// <summary>
 /// Örnekleme hızını tam sayı katına böler (ör. 48 kHz → 16 kHz).

@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace JourCensored.Core;
+namespace JourCensored.Core.Update;
 
 /// <summary>GitHub Releases'ten yeni sürüm denetimi (ağ yok; yalnız ayrıştırma ve karşılaştırma).</summary>
 public static class UpdateCheck

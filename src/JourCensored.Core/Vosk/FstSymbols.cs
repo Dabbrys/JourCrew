@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace JourCensored.Core;
+namespace JourCensored.Core.Vosk;
 
 /// <summary>
 /// OpenFst ikili dosyasına gömülü sembol tablosunu (kelime sözlüğünü) okur.

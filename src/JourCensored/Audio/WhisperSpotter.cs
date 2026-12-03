@@ -2,8 +2,6 @@ using System.Diagnostics;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
 using Whisper.net.Logger;
-using JourCensored.Core;
-using JourCensored.Core.Whisper;
 
 namespace JourCensored.Audio;
 

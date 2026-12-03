@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Hotkeys;
 
 /// <summary>
 /// Basılı tuş kümesinden kısayol basma/bırakma olaylarını üretir (tuş yoklaması için; tuşu

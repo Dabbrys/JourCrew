@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Vosk;
-using JourCensored.Core;
 
 namespace JourCensored.Audio;
 

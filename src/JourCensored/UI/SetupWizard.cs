@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using JourCensored.Audio;
-using JourCensored.Core;
 using JourCensored.Video;
+using JourCensored.UI.Controls;
 
 namespace JourCensored.UI;
 

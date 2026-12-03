@@ -1,4 +1,4 @@
-namespace JourCensored.Core;
+namespace JourCensored.Core.Video;
 
 /// <summary>
 /// Görüntü gecikmesi için kare halkasının zamanlama mantığı (GPU'dan bağımsız).

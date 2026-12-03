@@ -1,5 +1,3 @@
-using JourCensored.Core;
-
 namespace JourCensored.Tests;
 
 public class WorkerProtocolTests
@@ -148,7 +146,7 @@ public class WorkerRestartPolicyTests
 public class HallucinationTests
 {
     private static string[] Keep(params string[] w) =>
-        JourCensored.Core.Whisper.Hallucination.KeepMask(w).Select((k, i) => k ? w[i] : null).OfType<string>().ToArray();
+        Hallucination.KeepMask(w).Select((k, i) => k ? w[i] : null).OfType<string>().ToArray();
 
     [Fact]
     public void SubtitleCreditInitialsAreDropped() =>
