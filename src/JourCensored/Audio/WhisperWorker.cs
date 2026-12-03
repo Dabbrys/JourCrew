@@ -35,6 +35,8 @@ public static class WhisperWorker
         int delayMs = int.TryParse(args[3], out var d) ? d : 0;
 
         WhisperSpotter spotter;
+        // Listeden önce kurulur: model yüklenirken kaydedilen liste de yakalansın.
+        var watcher = new WordFileWatcher(wordsFile, allowFile);
         try
         {
             var words = WordList.FromFiles(wordsFile, allowFile);
@@ -54,12 +56,23 @@ public static class WhisperWorker
         Send(WorkerProtocol.Ready(spotter.OnGpu, spotter.WindowSeconds, pad.Before, pad.After, spotter.Description));
 
         // Ne kadar geride olduğumuzu düzenli bildir; ana program susarsak (donma) bunu fark eder.
+        // Saniyede bir de kelime dosyalarına bak: yayın sürerken kaydedilen liste hemen geçerli olsun.
         using var stop = new CancellationTokenSource();
         var backlog = new Thread(() =>
         {
-            while (!stop.IsCancellationRequested)
+            for (int tick = 1; !stop.IsCancellationRequested; tick++)
             {
                 Send(WorkerProtocol.Backlog(spotter.BacklogSeconds));
+                if (tick % 10 == 0 && watcher.TryReload() is { } list)
+                {
+                    if (list.Count == 0)
+                        Send(WorkerProtocol.Log("UYARI: Yasaklı liste boş kaydedildi; önceki liste kullanılmaya devam ediyor."));
+                    else
+                    {
+                        spotter.SetWords(list);
+                        Send(WorkerProtocol.Log($"Kelime listesi güncellendi: {list.Count} yasaklı, {list.AllowCount} izinli kayıt."));
+                    }
+                }
                 stop.Token.WaitHandle.WaitOne(100);
             }
         }) { IsBackground = true, Name = "backlog" };

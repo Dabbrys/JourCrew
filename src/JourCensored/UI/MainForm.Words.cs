@@ -16,7 +16,8 @@ public sealed partial class MainForm
         File.WriteAllText(_cfg.WordsFile, _words.Text);
         File.WriteAllText(_cfg.AllowFile, _allow.Text);
         CountWords();
-        if (_audio is not null) _wordsInfo.Text += " — etkin olması için Durdur → Başlat yapın.";
+        if (_audio is { } a)
+            _wordsInfo.Text += a.ReloadsWordsLive ? " — yaklaşık 1 sn içinde geçerli olur." : " — etkin olması için Durdur → Başlat yapın.";
     }
 
     private void CountWords()

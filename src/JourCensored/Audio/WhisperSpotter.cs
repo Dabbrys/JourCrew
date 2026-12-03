@@ -24,7 +24,7 @@ public sealed class WhisperSpotter : ISpotter
     /// </summary>
     public const double ExtraPadBeforeSec = 0.25, ExtraPadAfterSec = 0.05;
 
-    private readonly WordList _words;
+    private volatile WordList _words; // yayın sürerken SetWords ile değişebilir
     private readonly Action<string, double, double> _onHit;
     private readonly Action<string> _log;
     private readonly WhisperFactory _factory;
@@ -203,6 +203,9 @@ public sealed class WhisperSpotter : ISpotter
 
     public void Feed(float[] mono16k) => _window.Push(mono16k);
 
+    /// <summary>Yeni kelime listesi bir sonraki pencereden itibaren kullanılır (model yeniden yüklenmez).</summary>
+    public void SetWords(WordList words) => _words = words;
+
     /// <summary>Bir pencereyi yazıya döker; kelimeler pencereye göre zamanlıdır.</summary>
     public List<TimedWord> Recognize(float[] window)
     {
@@ -237,18 +240,19 @@ public sealed class WhisperSpotter : ISpotter
                 finally { Interlocked.Exchange(ref _procStartTicks, 0); }
                 ReportSpeed(sw.Elapsed.TotalSeconds);
                 double offset = start / (double)Rate;
+                var list = _words; // pencere boyunca aynı liste
                 if (_logTranscript)
                 {
                     var text = string.Join(" ", words.Select(w => w.Text));
                     if (text.Length > 0 && text != _lastTranscript)
                         _log($"Duyulan ({offset:0.0}-{offset + win.Length / (double)Rate:0.0} sn): " +
-                             string.Join(" ", words.Select(w => _words.Matches(w.Text) ? $"[{w.Text}]" : w.Text)));
+                             string.Join(" ", words.Select(w => list.Matches(w.Text) ? $"[{w.Text}]" : w.Text)));
                     _lastTranscript = text;
                 }
                 var texts = words.Select(w => w.Text).ToList();
                 for (int i = 0; i < words.Count; i++)
                 {
-                    int n = _words.MatchLength(texts, i); // 2: "kal tak" gibi bölünmüş kelime
+                    int n = list.MatchLength(texts, i); // 2: "kal tak" gibi bölünmüş kelime
                     if (n == 0) continue;
                     var w = n == 1 ? words[i] : new TimedWord(texts[i] + texts[i + 1], words[i].Start, words[i + 1].End);
                     i += n - 1;
