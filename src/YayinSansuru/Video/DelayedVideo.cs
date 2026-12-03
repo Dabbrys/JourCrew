@@ -738,6 +738,7 @@ internal sealed class VideoWindow : Form
     {
         _log = log;
         Text = DelayedVideo.WindowTitle;
+        if (YayinSansuru.UI.Theme.AppIcon(32) is { } icon) Icon = icon;
         // Ekrandan büyükse en-boy oranı korunarak küçültülür (görüntü yine tam çözünürlükte
         // çizilir; pencere büyütüldükçe Live Studio daha net yakalar).
         var screen = x is int sx && y is int sy ? Screen.FromPoint(new Point(sx, sy)) : Screen.PrimaryScreen!;

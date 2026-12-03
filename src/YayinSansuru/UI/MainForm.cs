@@ -177,7 +177,7 @@ public sealed class MainForm : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "Jour Censored";
-        Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
+        Icon = Theme.AppIcon(32) ?? Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
         ClientSize = new Size(1180, 760);
         MinimumSize = new Size(940, 640);
         Font = Theme.Base;
@@ -363,11 +363,7 @@ public sealed class MainForm : Form
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             float k = logo.DeviceDpi / 96f;
             int S(float v) => (int)Math.Round(v * k);
-            using (var path = Theme.Round(new RectangleF(S(2), S(4), S(36), S(36)), S(10)))
-            using (var b = new SolidBrush(Theme.Accent))
-                g.FillPath(b, path);
-            TextRenderer.DrawText(g, "JC", Theme.Strong, new Rectangle(S(2), S(4), S(36), S(36)), Color.White,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (Theme.AppIcon(S(40)) is { } ic) g.DrawIcon(ic, new Rectangle(S(0), S(2), S(40), S(40)));
             TextRenderer.DrawText(g, "Jour Censored", Theme.H2, new Point(S(48), S(2)), Theme.Text);
             TextRenderer.DrawText(g, "sürüm " + (typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? ""), Theme.Small, new Point(S(49), S(24)), Theme.Muted);
         };

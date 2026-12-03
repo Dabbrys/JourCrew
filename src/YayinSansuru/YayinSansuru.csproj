@@ -13,6 +13,7 @@
     <RootNamespace>YayinSansuru</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- Önceden derlenmiş kod: program daha hızlı açılır, ilk saniyelerde takılma olmaz. -->
     <PublishReadyToRun>true</PublishReadyToRun>
     <TieredPGO>true</TieredPGO>
@@ -40,6 +41,9 @@
       </ResolvedFileToPublish>
     </ItemGroup>
   </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\YayinSansuru.Core\YayinSansuru.Core.csproj" />
   </ItemGroup>

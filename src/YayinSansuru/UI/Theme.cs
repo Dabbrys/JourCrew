@@ -40,6 +40,25 @@ public static class Theme
     public static readonly Font Big = new("Segoe UI Semibold", 22f);
     public static readonly Font Mono = new("Consolas", 9.5f);
 
+    private static readonly Dictionary<int, Icon?> s_icons = new();
+
+    /// <summary>Programın logosu istenen boyutta (exe'ye gömülü app.ico); bulunamazsa null.</summary>
+    public static Icon? AppIcon(int size)
+    {
+        lock (s_icons)
+        {
+            if (s_icons.TryGetValue(size, out var cached)) return cached;
+            Icon? ic = null;
+            try
+            {
+                using var s = typeof(Theme).Assembly.GetManifestResourceStream("app.ico");
+                if (s is not null) ic = new Icon(s, size, size);
+            }
+            catch { }
+            return s_icons[size] = ic;
+        }
+    }
+
     public static GraphicsPath Round(RectangleF r, float radius)
     {
         float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
