@@ -41,6 +41,14 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "Shader derlenemedi"; exit 1 }
           Remove-Item dist\selftest.txt
 
+      - name: Ekran kartı bilgisi okunuyor mu?
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\JourCensored.exe -ArgumentList "--adapter-selftest" -Wait -PassThru
+          Get-Content dist\selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "Ekran karti testi basarisiz (kod $($p.ExitCode))"; exit 1 }
+          Remove-Item dist\selftest.txt
+
       - name: Whisper Windows'ta çalışıyor mu?
         shell: pwsh
         run: |

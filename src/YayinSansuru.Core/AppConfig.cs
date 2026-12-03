@@ -66,6 +66,8 @@ public sealed class AppConfig
     /// <summary>Ses/görüntü ince ayarı: görüntüye eklenen ek gecikme (−300..300).</summary>
     [JsonPropertyName("video_offset_ms")] public int VideoOffsetMs { get; set; } = 0;
     [JsonPropertyName("show_cursor")] public bool ShowCursor { get; set; } = true;
+    /// <summary>Oyun ekranı kaplarken Windows'u sürekli çizmeye zorla (yoksa fare oynamadıkça yakalama fps'i düşer).</summary>
+    [JsonPropertyName("keep_composition")] public bool KeepComposition { get; set; } = true;
     [JsonPropertyName("video_window_x")] public int? VideoWindowX { get; set; }
     [JsonPropertyName("video_window_y")] public int? VideoWindowY { get; set; }
 

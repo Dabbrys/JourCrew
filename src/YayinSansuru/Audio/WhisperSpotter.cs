@@ -34,9 +34,7 @@ public sealed class WhisperSpotter : ISpotter
     private readonly SlidingWindow _window;
     private readonly HitDeduper _dedup = new();
     private readonly Thread? _thread;
-    private long _stepSamples;
-    private readonly long _baseStepSamples;
-    private double _procEma = -1;
+    private readonly long _stepSamples;
     private volatile bool _stop;
     private long _procStartTicks; // 0 = şu an pencere işlenmiyor
     private int _windows;
@@ -135,7 +133,7 @@ public sealed class WhisperSpotter : ISpotter
             throw;
         }
 
-        _stepSamples = _baseStepSamples = (long)(Rate * (OnGpu ? 0.4 : 0.5)); // işlemcide aralığı asıl işlem süresi belirler
+        _stepSamples = (long)(Rate * (OnGpu ? 0.4 : 0.5)); // işlemcide aralığı asıl işlem süresi belirler
         WindowSeconds = OnGpu ? GpuWindowSec : CpuWindowSec;
         _window = new SlidingWindow(Rate, WindowSeconds);
         Description = $"Whisper {Path.GetFileNameWithoutExtension(modelPath).Replace("ggml-", "")} " +
@@ -239,14 +237,7 @@ public sealed class WhisperSpotter : ISpotter
                 List<TimedWord> words;
                 try { words = Recognize(win); }
                 finally { Interlocked.Exchange(ref _procStartTicks, 0); }
-                double took = sw.Elapsed.TotalSeconds;
-                if (OnGpu)
-                {
-                    // Ekran kartında: işlem uzunsa adımı açarak karta nefes payı bırak (oyun + yayın görüntüsü).
-                    _procEma = _procEma < 0 ? took : 0.8 * _procEma + 0.2 * took;
-                    _stepSamples = (long)(Rate * GpuPacing.StepSeconds(_baseStepSamples / (double)Rate, _procEma));
-                }
-                ReportSpeed(took);
+                ReportSpeed(sw.Elapsed.TotalSeconds);
                 double offset = start / (double)Rate;
                 if (_logTranscript)
                 {

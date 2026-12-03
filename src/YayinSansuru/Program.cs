@@ -14,6 +14,8 @@ static class Program
             return YayinSansuru.Audio.WhisperWorker.Run(args);
         if (args.Length == 3 && args[0] == "--whisper-remote-selftest")
             return SelfTest.RunRemoteWhisper(args[1], args[2]);
+        if (args.Length == 1 && args[0] == "--adapter-selftest")
+            return SelfTest.RunAdapter();
         if (args.Length == 1 && args[0] == "--shader-selftest")
             return SelfTest.RunShader();
 
