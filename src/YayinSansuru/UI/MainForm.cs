@@ -234,8 +234,26 @@ public sealed class MainForm : Form
         g.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         g.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Theme.TextSoft, Padding = new Padding(0, 7, 16, 0) }, 0, r);
         c.Margin = new Padding(3, 3, 3, 8);
-        g.Controls.Add(c, 1, r);
-        if (hint is not null) g.Controls.Add(hint, 2, r);
+        if (hint is null)
+        {
+            g.Controls.Add(c, 1, r);
+            g.SetColumnSpan(c, 2);
+            return;
+        }
+        // Açıklama denetimin altına (dar pencerede yanda kelime kelime kırılıyordu).
+        var col = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(3, 3, 3, 0),
+        };
+        col.Controls.Add(c);
+        col.Controls.Add(hint);
+        g.Controls.Add(col, 1, r);
+        g.SetColumnSpan(col, 2);
+        c.Margin = Padding.Empty;
+        hint.Padding = new Padding(0, 2, 0, 0);
+        hint.Margin = new Padding(0, 0, 0, 8);
+        hint.Font = Theme.Small;
     }
 
     /// <summary>Bölüm başlığı satırı (ayar sayfalarında grupları ayırır).</summary>
@@ -248,7 +266,7 @@ public sealed class MainForm : Form
         g.SetColumnSpan(l, 3);
     }
 
-    private static Label Hint(string text) => new() { Text = text, AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(6, 7, 0, 0), MaximumSize = new Size(520, 0) };
+    private static Label Hint(string text) => new() { Text = text, AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(6, 7, 0, 0), MaximumSize = new Size(460, 0) };
 
     private static Label Pct(TrackBar t)
     {
