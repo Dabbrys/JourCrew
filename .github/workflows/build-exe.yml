@@ -20,7 +20,7 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Testler
-        run: dotnet test tests/YayinSansuru.Tests -c Release
+        run: dotnet test tests/JourCensored.Tests -c Release
 
       # Sürüm etiketinde (v1.2.0) exe'nin sürümü etiketten gelir; yoksa csproj'daki. Otomatik
       # güncelleme bu sürümü etiketle karşılaştırır: uyuşmazsa güncelleme şeridi hiç kaybolmaz.
@@ -29,7 +29,7 @@ jobs:
         run: |
           $ver = @()
           if ("${{ github.ref }}".StartsWith("refs/tags/v")) { $ver = @("-p:Version=" + "${{ github.ref_name }}".TrimStart("v")) }
-          dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained `
+          dotnet publish src/JourCensored -c Release -r win-x64 --self-contained `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true -o dist @ver
 

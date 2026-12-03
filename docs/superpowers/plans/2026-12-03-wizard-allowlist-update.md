@@ -4,7 +4,7 @@
 
 **Goal:** Kurulum sihirbazı, izin verilen kelime listesi ve GitHub Releases'ten otomatik güncelleme.
 
-**Architecture:** Saf mantık `YayinSansuru.Core`'da (Linux'ta test edilir): WordList izin listesi, UpdateCheck sürüm/JSON. WinForms tarafı `src/YayinSansuru/UI` (SetupWizard, MainForm) ve `src/YayinSansuru/Updater.cs`.
+**Architecture:** Saf mantık `JourCensored.Core`'da (Linux'ta test edilir): WordList izin listesi, UpdateCheck sürüm/JSON. WinForms tarafı `src/JourCensored/UI` (SetupWizard, MainForm) ve `src/JourCensored/Updater.cs`.
 
 **Tech Stack:** .NET 8, WinForms, System.Text.Json, HttpClient, xUnit.
 
@@ -27,7 +27,7 @@
 
 ### Task 1: İzin verilen kelimeler (Core + UI)
 
-**Files:** Modify `src/YayinSansuru.Core/WordList.cs`, `src/YayinSansuru.Core/AppConfig.cs`, `src/YayinSansuru/Audio/AudioEngine.cs`, `src/YayinSansuru/UI/MainForm.cs`; Test `tests/YayinSansuru.Tests/AllowListTests.cs`
+**Files:** Modify `src/JourCensored.Core/WordList.cs`, `src/JourCensored.Core/AppConfig.cs`, `src/JourCensored/Audio/AudioEngine.cs`, `src/JourCensored/UI/MainForm.cs`; Test `tests/JourCensored.Tests/AllowListTests.cs`
 
 **Interfaces — Produces:** `WordList(IEnumerable<string> lines, IEnumerable<string>? allow = null)`; `static WordList FromFiles(string wordsPath, string allowPath)`; `AppConfig.AllowFile` (varsayılan `"izinli_kelimeler.txt"`).
 
@@ -39,7 +39,7 @@
 
 ### Task 2: Güncelleme denetimi (Core)
 
-**Files:** Create `src/YayinSansuru.Core/UpdateCheck.cs`; Test `tests/YayinSansuru.Tests/UpdateCheckTests.cs`
+**Files:** Create `src/JourCensored.Core/UpdateCheck.cs`; Test `tests/JourCensored.Tests/UpdateCheckTests.cs`
 
 **Interfaces — Produces:** `static bool UpdateCheck.IsNewer(Version current, string tag)`; `static UpdateCheck.Release? UpdateCheck.Parse(string json)`; `record Release(string Tag, Version Version, string ZipUrl)`.
 
@@ -49,7 +49,7 @@
 
 ### Task 3: Updater + şerit (App)
 
-**Files:** Create `src/YayinSansuru/Updater.cs`; Modify `MainForm.cs`, `AppConfig.cs` (`CheckUpdates` bool, varsayılan true, `check_updates`)
+**Files:** Create `src/JourCensored/Updater.cs`; Modify `MainForm.cs`, `AppConfig.cs` (`CheckUpdates` bool, varsayılan true, `check_updates`)
 
 **Interfaces — Consumes:** Task 2. **Produces:** `static Task<UpdateCheck.Release?> Updater.CheckAsync(Version current)`; `static Task Updater.InstallAsync(Release r, IProgress<double> p)` (indirir, açar, `update.cmd` yazar ve başlatır; çağıran program kapanır).
 
@@ -59,7 +59,7 @@
 
 ### Task 4: Kurulum sihirbazı
 
-**Files:** Create `src/YayinSansuru/UI/SetupWizard.cs`; Modify `MainForm.cs`
+**Files:** Create `src/JourCensored/UI/SetupWizard.cs`; Modify `MainForm.cs`
 
 **Interfaces — Consumes:** MainForm'un sunduğu `IWizardHost` (cihaz listeleri, CABLE var mı, model indir, kaynak listesi, hazır liste ekle, ayarları uygula+kaydet, test bip, başlat).
 

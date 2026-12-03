@@ -5,4 +5,15 @@
     <LangVersion>12</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
+  <!-- Çekirdek kütüphane alan klasörlerine bölünmüştür; her dosyada ayrı using yazılmasın. -->
+  <ItemGroup>
+    <Using Include="JourCensored.Core.Audio" />
+    <Using Include="JourCensored.Core.Config" />
+    <Using Include="JourCensored.Core.Hotkeys" />
+    <Using Include="JourCensored.Core.Update" />
+    <Using Include="JourCensored.Core.Video" />
+    <Using Include="JourCensored.Core.Vosk" />
+    <Using Include="JourCensored.Core.Whisper" />
+    <Using Include="JourCensored.Core.Words" />
+  </ItemGroup>
 </Project>
