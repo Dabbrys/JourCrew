@@ -266,7 +266,9 @@ public sealed class RemoteWhisperSpotter : ISpotter
             _p.Exited += (_, _) => OnExit();
             _p.Start();
             KillOnClose.Add(_p);
-            try { _p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { } // oyun yükünde geri kalmasın
+            // Windows ekran kartı sırasını işlem önceliğine göre de verir: ekran kartındaki Whisper,
+            // oyunun ve Yayın Görüntüsü'nün önüne geçmesin (yayın fps'i oynuyordu). İşlemcide normal.
+            try { _p.PriorityClass = gpu ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal; } catch { }
             _stdin = _p.StandardInput.BaseStream;
             _p.BeginOutputReadLine();
             _p.BeginErrorReadLine();
@@ -320,6 +322,8 @@ public sealed class RemoteWhisperSpotter : ISpotter
                     WindowSeconds = m.A;
                     Pad = (m.B, m.C);
                     Description = m.Text;
+                    // Ekran kartı bulunamadı, işlemcide çalışıyor: düşük öncelik oyun yükünde geri bırakırdı.
+                    if (!m.Flag) try { _p.PriorityClass = ProcessPriorityClass.Normal; } catch { }
                     _ready.Set();
                     break;
                 case WorkerProtocol.Kind.Log:

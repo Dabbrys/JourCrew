@@ -9,7 +9,7 @@
     <AssemblyName>JourCensored</AssemblyName>
     <Product>Jour Censored</Product>
     <AssemblyTitle>Jour Censored</AssemblyTitle>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <RootNamespace>YayinSansuru</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>

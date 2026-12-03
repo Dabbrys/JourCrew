@@ -60,7 +60,6 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private int _stagingW, _stagingH;
 
     private GraphicsCaptureItem? _item;
-    private DesktopDuplication? _dupCap;
     private string _currentTarget = "";
     // Donma bekçisi: kaynak açıkken 2 sn kare gelmezse yakalama yeniden kurulur.
     private readonly object _captureLock = new();
@@ -120,8 +119,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         try
         {
             src = Prepare(_cfg.CaptureTarget);
-            (_device, _ctx) = D3D.CreateDevice(src.Adapter); // oyun yakalama: monitörün ekran kartı
-            src.Adapter?.Dispose();
+            (_device, _ctx) = D3D.CreateDevice();
             // Yakalama ve çizim iki ayrı iş parçacığında; Present de bağlamı kullanır.
             using (var mt = _device.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
             long vram = DescribeAdapterAndRaisePriority();
@@ -151,7 +149,6 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         }
         catch
         {
-            if (_dupCap is null) src?.Output?.Dispose(); // oyun yakalama kurulmadıysa çıktı bize ait
             Stop();
             throw;
         }
@@ -167,8 +164,11 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         {
             using var dxgi = _device!.QueryInterface<IDXGIDevice>();
             try { dxgi.GPUThreadPriority = 7; } catch { /* yönetici izni gerektirebilir; önemli değil */ }
-            using var adapter = dxgi.GetAdapter();
-            var d = adapter.Description;
+            using var adapter0 = dxgi.GetAdapter();
+            // Description1 (IDXGIAdapter1): eski Description bazı sürücülerde "overflow" hatası veriyordu
+            // (kart adı ve bellek okunamayınca bellek uyarısı da hiç çıkmıyordu). Sihirbaz bunu kullanıyor ve çalışıyor.
+            using var adapter = adapter0.QueryInterface<IDXGIAdapter1>();
+            var d = adapter.Description1;
             string vendor = d.VendorId switch { 0x10DE => "NVIDIA", 0x1002 => "AMD", 0x8086 => "Intel", _ => $"0x{d.VendorId:X4}" };
             AdapterName = d.Description;
             _log($"Görüntü ekran kartı: {d.Description} ({vendor}, {(long)d.DedicatedVideoMemory / 1048576} MB)");
@@ -177,34 +177,21 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         catch (Exception e)
         {
             _log($"UYARI: Ekran kartı bilgisi okunamadı: {e.Message}");
+            CrashGuard.Write("  ayrıntı: " + e); // yığın izi yalnız dosyaya
             return 0;
         }
     }
 
-    /// <summary>Hazırlanmış kaynak: ya pencere/monitör (WGC) ya da oyun yakalama (masaüstü çoğaltma).</summary>
-    private sealed record Source(GraphicsCaptureItem? Item, Vortice.DXGI.IDXGIOutput1? Output,
-                                 Vortice.DXGI.IDXGIAdapter1? Adapter, int Width, int Height, string Name);
+    /// <summary>Hazırlanmış kaynak: pencere veya monitör (Windows ekran yakalaması).</summary>
+    private sealed record Source(GraphicsCaptureItem Item, int Width, int Height, string Name);
 
     private static Source Prepare(string target)
     {
-        if (target.StartsWith("game:", StringComparison.Ordinal))
-        {
-            var name = target["game:".Length..];
-            var found = DesktopDuplication.Find(name);
-            if (found is null)
-            {
-                // Aygıt adı değişmiş olabilir (ör. monitör takıldı/çıkarıldı): sıra numarasıyla da dene.
-                var names = CaptureTargets.Monitors().Select(m => m.Name).ToList();
-                int i = MonitorTarget.Resolve(names, name);
-                if (i >= 0) { name = names[i]; found = DesktopDuplication.Find(name); }
-            }
-            _ = found ?? throw new InvalidOperationException($"Oyun yakalama: ekran bulunamadı ({name}). Görüntü sekmesinde Yenile'ye basıp yeniden seçin.");
-            var r = found!.Value.Output.Description.DesktopCoordinates;
-            return new Source(null, found.Value.Output, found.Value.Adapter, r.Right - r.Left, r.Bottom - r.Top,
-                              $"Oyun yakalama ({name.TrimStart('\\', '.')})");
-        }
+        // Eski "Oyun yakalama" (masaüstü çoğaltma) bazı sürücülerde Windows içinde çöküyordu (DuplicateOutput1,
+        // erişim ihlali; .NET yakalayamaz). Aynı ekran artık Windows ekran yakalamasıyla alınır.
+        if (target.StartsWith("game:", StringComparison.Ordinal)) target = "monitor:" + target["game:".Length..];
         var item = CreateItem(target);
-        return new Source(item, null, null, item.Size.Width, item.Size.Height, item.DisplayName);
+        return new Source(item, item.Size.Width, item.Size.Height, item.DisplayName);
     }
 
     private static GraphicsCaptureItem CreateItem(string target)
@@ -300,16 +287,6 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     {
         if (!_running) throw new InvalidOperationException("Görüntü çalışmıyor.");
         var src = Prepare(target); // bulunamazsa eski kaynak sürer
-        if (src.Adapter is not null)
-        {
-            bool same = SameAdapter(src.Adapter);
-            src.Adapter.Dispose();
-            if (!same)
-            {
-                src.Output?.Dispose();
-                throw new InvalidOperationException("Bu ekran başka bir ekran kartına bağlı; bu kaynak için Durdur → Başlat yapın.");
-            }
-        }
         StopCapture();
         _sourceClosedAt = -1;
         try
@@ -321,9 +298,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             // Yeni kaynak kurulamadı (ör. başka program bu ekranı çoğaltıyor): eskisine dön.
             try
             {
-                var old = Prepare(_currentTarget);
-                if (old.Adapter is not null) old.Adapter.Dispose();
-                StartCapture(old);
+                StartCapture(Prepare(_currentTarget));
             }
             catch (Exception e2)
             {
@@ -335,34 +310,20 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         _log($"Görüntü kaynağı değişti: {src.Name}");
     }
 
-    private bool SameAdapter(Vortice.DXGI.IDXGIAdapter1 adapter)
-    {
-        using var dxgi = _device!.QueryInterface<IDXGIDevice>();
-        using var mine = dxgi.GetAdapter();
-        return mine.Description.Luid.Equals(adapter.Description1.Luid);
-    }
-
     private void StopCapture()
     {
-        var (session, pool, dup) = (_session, _pool, _dupCap);
+        var (session, pool) = (_session, _pool);
         _session = null;
         _pool = null;
-        _dupCap = null;
         _item = null;
         try { session?.Dispose(); } catch { }
         try { pool?.Dispose(); } catch { }
-        try { dup?.Dispose(); } catch { }
     }
 
     private void StartCapture(Source src)
     {
         Interlocked.Exchange(ref _lastFrameTicks, Stopwatch.GetTimestamp()); // bekçi yeni kaynağa süre tanısın
-        if (src.Output is not null)
-        {
-            _dupCap = new DesktopDuplication(_device!, src.Output, OnDuplicatedFrame, _log);
-            return;
-        }
-        var item = src.Item!;
+        var item = src.Item;
         _item = item;
         _poolSize = item.Size;
         _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, PoolBuffers, _poolSize);
@@ -385,21 +346,6 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             catch { /* sarı kenarlık kalır; önemli değil */ }
         }
         _session.StartCapture();
-    }
-
-    /// <summary>Oyun yakalamadan gelen kare (kendi iş parçacığında).</summary>
-    private void OnDuplicatedFrame(ID3D11Texture2D tex, int w, int h, long qpcTime, int rotation)
-    {
-        if (!_running) return;
-        var slot = _schedule!.BeginWrite(qpcTime);
-        if (slot is not int k) return;
-        lock (_gpu)
-        {
-            if (!_running || _ctx is null) return;
-            DrawInto(tex, w, h, k, rotation);
-        }
-        _schedule.EndWrite(k, qpcTime);
-        CountFrame();
     }
 
     private void OnFrame(Direct3D11CaptureFramePool pool, object _)
