@@ -16,7 +16,6 @@ public sealed class RemoteWhisperSpotter : ISpotter
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromMinutes(3);
 
     private readonly string _model, _wordsFile, _allowFile;
-    private readonly int _delayMs;
     private readonly bool _transcript;
     private readonly Action<string, double, double> _onHit;
     private readonly Action<string> _log;
@@ -43,14 +42,13 @@ public sealed class RemoteWhisperSpotter : ISpotter
 
     public RemoteWhisperSpotter(string modelPath, string wordsFile, string allowFile, bool useGpu,
                                 Action<string, double, double> onHit, Action<string> log,
-                                int delayMs = 0, bool logTranscript = false)
+                                bool logTranscript = false)
     {
         if (!File.Exists(modelPath))
             throw new InvalidOperationException("Whisper modeli indirilmedi. Sansür sekmesinden modeli indirin.");
         _model = modelPath;
         _wordsFile = Path.GetFullPath(wordsFile);
         _allowFile = Path.GetFullPath(allowFile);
-        _delayMs = delayMs;
         _transcript = logTranscript;
         _onHit = onHit;
         _log = log;
@@ -256,7 +254,7 @@ public sealed class RemoteWhisperSpotter : ISpotter
                 StandardErrorEncoding = System.Text.Encoding.UTF8,
                 WorkingDirectory = AppContext.BaseDirectory,
             };
-            foreach (var a in new[] { WhisperWorker.Arg, owner._model, gpu ? "1" : "0", owner._delayMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            foreach (var a in new[] { WhisperWorker.Arg, owner._model, gpu ? "1" : "0",
                                       owner._transcript ? "1" : "0", owner._wordsFile, owner._allowFile })
                 psi.ArgumentList.Add(a);
             _p = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -265,9 +263,10 @@ public sealed class RemoteWhisperSpotter : ISpotter
             _p.Exited += (_, _) => OnExit();
             _p.Start();
             KillOnClose.Add(_p);
-            // Windows ekran kartı sırasını işlem önceliğine göre de verir: ekran kartındaki Whisper,
-            // oyunun ve Yayın Görüntüsü'nün önüne geçmesin (yayın fps'i oynuyordu). İşlemcide normal.
-            try { _p.PriorityClass = gpu ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal; } catch { }
+            // Normal öncelik: düşük öncelikte oyun işlemciyi doldurunca Whisper'ın ekran kartını besleyen
+            // iş parçacıkları sıra bekliyordu (pencere başına 0,6 sn yerine 4,9 sn). Ekran kartını oyuna
+            // bırakmayı adım ayarı (WhisperPacing), Yayın Görüntüsü'nü ise kendi GPU önceliği korur.
+            try { _p.PriorityClass = ProcessPriorityClass.Normal; } catch { }
             _stdin = _p.StandardInput.BaseStream;
             _p.BeginOutputReadLine();
             _p.BeginErrorReadLine();
@@ -321,8 +320,6 @@ public sealed class RemoteWhisperSpotter : ISpotter
                     WindowSeconds = m.A;
                     Pad = (m.B, m.C);
                     Description = m.Text;
-                    // Ekran kartı bulunamadı, işlemcide çalışıyor: düşük öncelik oyun yükünde geri bırakırdı.
-                    if (!m.Flag) try { _p.PriorityClass = ProcessPriorityClass.Normal; } catch { }
                     _ready.Set();
                     break;
                 case WorkerProtocol.Kind.Log:

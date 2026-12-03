@@ -166,7 +166,7 @@ public sealed class AudioEngine : IDisposable
             // Ayrı işlemde: ekran kartı sürücüsü/whisper.cpp çökerse program kapanmaz, Whisper yeniden başlar.
             : new RemoteWhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel),
                                        _cfg.WordsFile, _cfg.AllowFile, _cfg.WhisperGpu, OnHit, _log,
-                                       delayMs: _cfg.DelayMs, logTranscript: _cfg.LogTranscript);
+                                       logTranscript: _cfg.LogTranscript);
         _log($"Konuşma tanıma: {_spotter.Description}");
         if (_spotter is RemoteWhisperSpotter whisper)
             whisper.Extended += (s, e) => CensorRaw(s, e); // aynı küfrün genişleyen aralığı: bip sayma

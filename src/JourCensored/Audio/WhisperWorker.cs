@@ -3,7 +3,7 @@ using System.Text;
 namespace JourCensored.Audio;
 
 /// <summary>
-/// <c>JourCensored.exe --whisper-worker &lt;model&gt; &lt;gpu 0|1&gt; &lt;gecikme ms&gt; &lt;transkript 0|1&gt; &lt;yasaklı&gt; &lt;izinli&gt;</c>:
+/// <c>JourCensored.exe --whisper-worker &lt;model&gt; &lt;gpu 0|1&gt; &lt;transkript 0|1&gt; &lt;yasaklı&gt; &lt;izinli&gt;</c>:
 /// Whisper'ı ayrı işlemde çalıştırır. Ekran kartı sürücüsü veya whisper.cpp çökerse yalnızca bu işlem
 /// kapanır; ana program mikrofonu susturur ve Whisper'ı yeniden başlatır (<see cref="RemoteWhisperSpotter"/>).
 /// Ses stdin'den gelir, sonuçlar stdout'a <see cref="WorkerProtocol"/> satırları olarak gider.
@@ -25,14 +25,13 @@ public static class WhisperWorker
             }
         }
 
-        if (args.Length != 7)
+        if (args.Length != 6)
         {
             Send(WorkerProtocol.Failed("Whisper işlemi yanlış başlatıldı."));
             return 2;
         }
-        string model = args[1], wordsFile = args[5], allowFile = args[6];
-        bool gpu = args[2] == "1", transcript = args[4] == "1";
-        int delayMs = int.TryParse(args[3], out var d) ? d : 0;
+        string model = args[1], wordsFile = args[4], allowFile = args[5];
+        bool gpu = args[2] == "1", transcript = args[3] == "1";
 
         WhisperSpotter spotter;
         // Listeden önce kurulur: model yüklenirken kaydedilen liste de yakalansın.
@@ -43,7 +42,7 @@ public static class WhisperWorker
             spotter = new WhisperSpotter(model, words, gpu,
                 (w, s, e) => Send(WorkerProtocol.Hit(w, s, e)),
                 msg => Send(WorkerProtocol.Log(msg)),
-                delayMs: delayMs, logTranscript: transcript);
+                logTranscript: transcript);
         }
         catch (Exception e)
         {

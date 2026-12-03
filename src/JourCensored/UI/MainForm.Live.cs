@@ -32,6 +32,9 @@ public sealed partial class MainForm
             {
                 _asrMs = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
                 _asrRecMs = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                // O anki gecikmeyle karşılaştır (yayın sürerken değişmiş olabilir).
+                if (_audio is not null && _cfg.DelayMs < _asrRecMs)
+                    Log($"UYARI: Gecikme {_cfg.DelayMs} ms; Whisper bu hızda küfrün başını kaçırabilir. Gecikmeyi en az {_asrRecMs} ms yapın ya da daha hızlı model seçin.");
             }
             // Ana sayfada yalnız önemli olaylar: ayrıntılı tanı ve "Duyulan" satırları Kayıt'ta kalır.
             if (!msg.StartsWith(' ') && !msg.StartsWith("Duyulan", StringComparison.Ordinal))
