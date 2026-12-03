@@ -35,10 +35,7 @@ public sealed class WhisperSpotter : ISpotter
     private long _stepSamples; // ekran kartında ilk ölçümden sonra işlem süresine göre uzar
     private volatile bool _stop;
     private long _procStartTicks; // 0 = şu an pencere işlenmiyor
-    private int _windows;
-    private double _procSum;
-    private bool _speedReported;
-    private readonly int _delayMs;
+    private readonly SpeedTracker _speed = new();
     private readonly bool _logTranscript;
     private string _lastTranscript = "";
 
@@ -70,14 +67,12 @@ public sealed class WhisperSpotter : ISpotter
     /// <summary>İşlemdeki çalışma zamanı ilk yüklemede seçilir; ekran kartı ayarı sonradan değişirse uyarmak için.</summary>
     private static bool? s_firstUseGpu;
 
-    /// <param name="delayMs">Ayarlı ses/görüntü gecikmesi; ölçülen hıza yetmiyorsa uyarı verilir (0 = denetleme).</param>
     /// <param name="logTranscript">Sorun giderme: duyulan her pencereyi (öncekinden farklıysa) kayda yaz.</param>
     public WhisperSpotter(string modelPath, WordList words, bool useGpu,
                           Action<string, double, double> onHit, Action<string> log,
-                          bool startThread = true, int delayMs = 0, bool logTranscript = false)
+                          bool startThread = true, bool logTranscript = false)
     {
         _logTranscript = logTranscript;
-        _delayMs = delayMs;
         _words = words;
         _onHit = onHit;
         _log = log;
@@ -270,29 +265,22 @@ public sealed class WhisperSpotter : ISpotter
         }
     }
 
+    /// <summary>
+    /// Hız yayın boyunca izlenir (son pencerelerin ortancası). Belirgin değişince ekran kartı adımı
+    /// yeniden ayarlanır ve yeni öneri kayda yazılır; ana program uyarıyı o anki gecikmeyle verir.
+    /// </summary>
     private void ReportSpeed(double sec)
     {
-        if (_speedReported) return;
-        // İlk 2 pencere ısınmadır (Vulkan derlemesi vb.); ölçüme katılmaz.
-        if (++_windows <= 2) return;
-        _procSum += sec;
-        if (_windows < 7) return;
-        _speedReported = true;
-        double avgMs = _procSum / (_windows - 2) * 1000;
+        if (_speed.Add(sec) is not double median) return;
+        double avgMs = median * 1000;
         double oldStep = _stepSamples / (double)Rate;
-        if (OnGpu)
-        {
-            // Pencereler arka arkaya işlenirse kart hiç boşalmaz ve oyunun fps'i düşer.
-            _stepSamples = (long)(Rate * WhisperPacing.GpuStepSeconds(avgMs / 1000));
-        }
+        // Pencereler arka arkaya işlenirse kart hiç boşalmaz ve oyunun fps'i düşer.
+        if (OnGpu) _stepSamples = (long)(Rate * WhisperPacing.GpuStepSeconds(median));
         double stepMs = _stepSamples * 1000.0 / Rate;
         int rec = LatencyBudget.RecommendedDelayMs(stepMs, avgMs);
         _log($"Whisper pencere başına {avgMs:0} ms ({Description}). Önerilen en düşük gecikme: {rec} ms.");
         if (OnGpu && Math.Abs(stepMs / 1000 - oldStep) > 0.01)
             _log($"Whisper {stepMs / 1000:0.0} sn'de bir dinliyor (ekran kartının ~%{WhisperPacing.GpuDuty * 100:0}'ı; kalanı oyuna).");
-        if (_delayMs > 0 && _delayMs < rec)
-            _log($"UYARI: Gecikme {_delayMs} ms; Whisper bu hızda küfrün başını kaçırabilir. Ses sekmesinden gecikmeyi en az {rec} ms yapın " +
-                 "(Görüntü gecikmesi otomatik uyar) ya da daha hızlı model seçin.");
     }
 
     public void Dispose()

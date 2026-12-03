@@ -90,7 +90,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     public double RenderFps { get; private set; }
 
     /// <summary>Yayın Görüntüsü penceresinin bulunduğu monitörün yenileme hızı (Windows'un kare istatistiğinden; bilinmiyorsa 0).</summary>
-    public double MonitorHz => _vsync.MonitorHz;
+    public double MonitorHz => _vsync.MonitorHz > 0 ? _vsync.MonitorHz : _displayHz;
+    private volatile int _displayHz;
+    private IntPtr _hwnd;
 
     /// <summary>Saniyede kaçan yenileme: monitör yeni kare bekledi ama çizim yetişmedi (ekran kartı meşgul).</summary>
     public double MissedPerSecond => _vsync.MissedPerSecond;
@@ -139,7 +141,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             _window = new VideoWindow(_width, _height, _cfg.VideoWindowX, _cfg.VideoWindowY, _log);
             _window.Show();
             if (_cfg.VideoWindowHidden) _window.SetHidden(true);
-            CreateSwapChain(_window.Handle);
+            _hwnd = _window.Handle; // çizim iş parçacığı Handle özelliğine dokunmasın
+            CreateSwapChain(_hwnd);
 
             _running = true;
             _winrtDevice = D3D.ToWinRT(_device!);
@@ -602,7 +605,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                     presented = 0;
                     fpsStart = t;
                     SampleVsync(t, freq, interval);
-                    interval = VsyncCounter.SyncInterval(_vsync.MonitorHz, _cfg.Fps);
+                    // Windows'taki ayar kesin ve gizli pencerede de okunur; ölçüm yalnız yedek.
+                    _displayHz = DisplayRate.Of(_hwnd);
+                    interval = VsyncCounter.SyncInterval(_displayHz > 0 ? _displayHz : _vsync.MonitorHz, _cfg.Fps);
                 }
                 // Görünmüyorsa (ör. tam ekran başka uygulama) vsync beklemez: boşa dönmesin.
                 if (hr.Code == DxgiStatusOccluded || _frameWaitable == IntPtr.Zero) Thread.Sleep(fallbackMs);
