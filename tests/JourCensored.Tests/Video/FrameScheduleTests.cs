@@ -75,6 +75,27 @@ public class FrameScheduleTests
     }
 
     [Fact]
+    public void Schedule_DelayIncrease_FreezesInsteadOfRewinding()
+    {
+        var s = Filled(30, 2000, 33);
+        int shown = s.SlotToShow(2000, 1000)!.Value;
+        // Gecikme yayın sürerken 1000 → 1500: geriye sarmasın, yetişene kadar aynı kare kalsın.
+        Assert.Equal(s.SlotTime(shown), s.SlotTime(s.SlotToShow(2001, 1500)!.Value));
+    }
+
+    [Fact]
+    public void Schedule_Grow_KeepsFramesAndAddsEmptySlots()
+    {
+        var s = new FrameSchedule(2, 1, Tps);
+        s.EndWrite(s.BeginWrite(0)!.Value, 0);
+        s.EndWrite(s.BeginWrite(1000)!.Value, 1000);
+        s.Grow(4);
+        Assert.Equal(4, s.SlotCount);
+        Assert.Equal(2, s.BeginWrite(2000)); // boş yeni yuva; eski kareler ezilmez
+        Assert.Equal(0, s.SlotTime(s.SlotToShow(500, 0)!.Value));
+    }
+
+    [Fact]
     public void Capacity_And_Vram()
     {
         Assert.Equal(58, FrameSchedule.Capacity(30, 1500));

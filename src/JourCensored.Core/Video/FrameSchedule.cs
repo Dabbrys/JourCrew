@@ -10,9 +10,10 @@ namespace JourCensored.Core.Video;
 public sealed class FrameSchedule
 {
     private readonly object _lock = new();
-    private readonly long[] _times;   // -1 = boş veya yazılıyor
+    private long[] _times;            // -1 = boş veya yazılıyor
     private readonly long _interval;  // kareler arası en kısa süre (tick)
     private long _nextDue = long.MinValue;
+    private long _lastLimit = long.MinValue; // gösterilen zaman geriye gitmez
     private int _writing = -1;
     private int _shown = -1;
 
@@ -30,6 +31,23 @@ public sealed class FrameSchedule
         if (fps < 1) throw new ArgumentOutOfRangeException(nameof(fps));
         _times = Enumerable.Repeat(-1L, capacity).ToArray();
         _interval = ticksPerSecond / fps;
+    }
+
+    public int SlotCount { get { lock (_lock) return _times.Length; } }
+
+    /// <summary>
+    /// Halkayı büyütür (yayın sürerken gecikme artınca). Eski kareler yerinde kalır; yeni yuvalar boştur.
+    /// Çağıran, yuva dokularını bundan ÖNCE hazırlamalı: yeni sıra numaraları hemen verilebilir.
+    /// </summary>
+    public void Grow(int capacity)
+    {
+        lock (_lock)
+        {
+            if (capacity <= _times.Length) return;
+            int old = _times.Length;
+            Array.Resize(ref _times, capacity);
+            Array.Fill(_times, -1L, old, capacity - old);
+        }
     }
 
     /// <summary>
@@ -67,12 +85,16 @@ public sealed class FrameSchedule
         }
     }
 
-    /// <summary>Zamanı <c>now − delay</c>'den eski olan en yeni yazılmış yuva; yoksa null.</summary>
+    /// <summary>
+    /// Zamanı <c>now − delay</c>'den eski olan en yeni yazılmış yuva; yoksa null.
+    /// Gecikme artınca görüntü geriye sarmaz, yetişene kadar donar (ses de o arada susar).
+    /// </summary>
     public int? SlotToShow(long nowTicks, long delayTicks)
     {
         lock (_lock)
         {
-            long limit = nowTicks - delayTicks;
+            long limit = Math.Max(nowTicks - delayTicks, _lastLimit);
+            _lastLimit = limit;
             int best = -1;
             for (int i = 0; i < _times.Length; i++)
             {
@@ -91,7 +113,7 @@ public sealed class FrameSchedule
         lock (_lock)
         {
             Array.Fill(_times, -1L);
-            _nextDue = long.MinValue;
+            _nextDue = _lastLimit = long.MinValue;
             _writing = _shown = -1;
         }
     }

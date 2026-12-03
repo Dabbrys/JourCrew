@@ -183,6 +183,35 @@ public sealed partial class MainForm
         _tray.Text = "Jour Censored";
     }
 
+    /// <summary>Gecikme kutusu/kaydırıcısı durulunca uygular: sürüklerken her adımda ses kesilmesin.</summary>
+    private readonly System.Windows.Forms.Timer _delayApply = new() { Interval = 600 };
+
+    /// <summary>Yayın sürerken gecikme değiştiyse hemen uygular (Durdur → Başlat gerekmez).</summary>
+    private void ApplyDelayLive()
+    {
+        _delayApply.Stop();
+        if (_audio is not { } a || _video is not { } v) return;
+        int ms = (int)_delay.Value, old = a.DelayMs;
+        if (ms == old) return;
+        // Önce görüntü: artışta halka büyür; bellek yetmezse ikisi de eski gecikmede kalır.
+        if (!v.SetDelay(ms))
+        {
+            _delay.Value = Clamp(_delay, old);
+            if (_cfg.DelayMs != old) { _cfg.DelayMs = old; try { _cfg.Save(_cfgPath); } catch { } }
+            return;
+        }
+        a.SetDelay(ms);
+        _cfg.DelayMs = ms;
+        try { _cfg.Save(_cfgPath); } catch { }
+        SetLiveStatus(a.Muted);
+        double diff = Math.Abs(ms - old) / 1000.0;
+        Log($"Gecikme {old} → {ms} ms. " + (ms > old
+            ? $"Ses ve görüntü {diff:0.0} sn duraklayıp yeni gecikmeyle sürüyor."
+            : $"Aradaki {diff:0.0} sn yayına çıkmadan atlandı."));
+        if (_asrRecMs is int rec && ms < rec)
+            Log($"UYARI: Whisper bu hızda en az {rec} ms gecikme istiyor; küfrün başı kaçabilir.");
+    }
+
     private void ToggleMute()
     {
         if (_audio is null) return;

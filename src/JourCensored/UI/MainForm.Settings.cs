@@ -106,10 +106,11 @@ public sealed partial class MainForm
         catch (Exception e) { Log($"UYARI: Otomatik başlatma ayarlanamadı: {e.Message}"); }
         _poller?.SetBindings(Bindings(_cfg));
         _muteBtn.Text = MuteText(_audio?.Muted == true);
+        ApplyDelayLive();
         if (showStatus)
         {
             if (_audio is null) _status.Set("Ayarlar kaydedildi", StatusPill.State.Idle);
-            else Log("Ayarlar kaydedildi. Etkin olması için Durdur → Başlat yapın.");
+            else Log("Ayarlar kaydedildi. Gecikme ve kaynak hemen geçerli; diğer değişiklikler için Durdur → Başlat yapın.");
         }
         return true;
     }

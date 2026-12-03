@@ -21,9 +21,10 @@ public sealed class DelayFifo
     private int _read;   // örnek (float) konumu
     private int _size;   // kare sayısı
     private bool _refilling = true;
+    private bool _trim; // gecikme düşürüldü: sonraki Pop fazlayı atar
 
     public int Channels { get; }
-    public int Target { get; }
+    public int Target { get; private set; }
     public int Tolerance { get; }
 
     /// <summary>Kuyruğun başındaki karenin yakalama sırası.</summary>
@@ -46,6 +47,20 @@ public sealed class DelayFifo
         Target = target;
         Tolerance = tolerance;
         _buf = new float[Math.Max(1024, (target + tolerance) * 2) * channels];
+    }
+
+    /// <summary>
+    /// Gecikmeyi yayın sürerken değiştirir. Düşürülünce aradaki ses atlanır (hiç yayına çıkmaz);
+    /// artırılınca tampon yeni hedefe dolana kadar sessizlik çalınır.
+    /// </summary>
+    public void SetTarget(int target)
+    {
+        lock (_lock)
+        {
+            Target = target;
+            if (_size > target) _trim = true;
+            else if (_size < target) _refilling = true;
+        }
     }
 
     public void Push(ReadOnlySpan<float> interleaved)
@@ -100,12 +115,13 @@ public sealed class DelayFifo
         int n = dest.Length / Channels;
         lock (_lock)
         {
-            if (_size > Target + Tolerance)
+            if (_size > Target + Tolerance || (_trim && _size > Target))
             {
                 int drop = _size - Target;
                 Take(drop, Span<float>.Empty);
                 Dropped += drop;
             }
+            _trim = false;
             start = HeadIndex;
             if (_refilling)
             {
