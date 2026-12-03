@@ -54,6 +54,7 @@ public sealed class SetupWizard : Form
         _base = baseDir;
         _cfg = cfg;
         _sources = sources;
+        if (Theme.AppIcon(32) is { } icon) Icon = icon;
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;

@@ -149,11 +149,12 @@ public sealed class AudioEngine : IDisposable
         if (_cfg.AsrEngine != "vosk" && _cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log); // Whisper yüklenmeden önce
         _spotter = _cfg.AsrEngine == "vosk"
             ? new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log)
-            : new WhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _words,
-                                 _cfg.WhisperGpu, OnHit, _log, delayMs: _cfg.DelayMs,
-                                 logTranscript: _cfg.LogTranscript);
+            // Ayrı işlemde: ekran kartı sürücüsü/whisper.cpp çökerse program kapanmaz, Whisper yeniden başlar.
+            : new RemoteWhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel),
+                                       _cfg.WordsFile, _cfg.AllowFile, _cfg.WhisperGpu, OnHit, _log,
+                                       delayMs: _cfg.DelayMs, logTranscript: _cfg.LogTranscript);
         _log($"Konuşma tanıma: {_spotter.Description}");
-        if (_spotter is WhisperSpotter whisper)
+        if (_spotter is RemoteWhisperSpotter whisper)
             whisper.Extended += (s, e) => CensorRaw(s, e); // aynı küfrün genişleyen aralığı: bip sayma
         _spotter.Failed += msg =>
         {

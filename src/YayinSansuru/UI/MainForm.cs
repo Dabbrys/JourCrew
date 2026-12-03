@@ -170,14 +170,17 @@ public sealed class MainForm : Form
         var (cfg, warnings) = AppConfig.Load(_cfgPath);
         _cfg = cfg;
         _cfg.ModelPath = Path.Combine(_base, "models", ModelDownloader.ModelName);
-        if (!File.Exists(_cfg.WordsFile)) File.WriteAllText(_cfg.WordsFile, WordsTemplate);
+        // Klasöre yazılamıyorsa (ör. Program Files) açılışta çökmesin; Kayıt'ta söylenir.
+        string? startupWarning = null;
+        try { if (!File.Exists(_cfg.WordsFile)) File.WriteAllText(_cfg.WordsFile, WordsTemplate); }
+        catch (Exception e) { startupWarning = $"UYARI: Program klasörüne yazılamıyor ({e.Message}). Programı Masaüstü veya Belgeler gibi bir klasöre taşıyın."; }
 
         SuspendLayout();
         // Boyutlar 96 DPI'ye göre yazıldı; yüksek DPI ekranlarda WinForms orantılı büyütür.
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "Jour Censored";
-        Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
+        Icon = Theme.AppIcon(32) ?? Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
         ClientSize = new Size(1180, 760);
         MinimumSize = new Size(940, 640);
         Font = Theme.Base;
@@ -213,6 +216,7 @@ public sealed class MainForm : Form
         _poller.SetBindings(Bindings(_cfg));
         _muteBtn.Text = MuteText(false);
         foreach (var w in warnings) Log(w);
+        if (startupWarning is not null) Log(startupWarning);
 
         _timer.Tick += (_, _) => Poll();
         // Atama beklerken oyuna geçilirse ilk oyun tuşu kısayol olarak kaydedilmesin.
@@ -222,6 +226,7 @@ public sealed class MainForm : Form
             Log("UYARI: Son güncelleme dosyaları kopyalayamadı (antivirüs veya yazma izni). Program eski/karışık sürümde olabilir: " +
                 "GitHub'dan zip'i indirip elle çıkarın. Ayrıntı: %TEMP%\\JourCensoredUpdate\\robocopy.log");
         if (_cfg.CheckUpdates) _ = CheckUpdateLater();
+        ReportPreviousCrash();
         _ = Handle; // gizli açılışta da BeginInvoke çalışsın
         if (_cfg.AutoStart) BeginInvoke(StartAll);
     }
@@ -363,11 +368,7 @@ public sealed class MainForm : Form
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             float k = logo.DeviceDpi / 96f;
             int S(float v) => (int)Math.Round(v * k);
-            using (var path = Theme.Round(new RectangleF(S(2), S(4), S(36), S(36)), S(10)))
-            using (var b = new SolidBrush(Theme.Accent))
-                g.FillPath(b, path);
-            TextRenderer.DrawText(g, "JC", Theme.Strong, new Rectangle(S(2), S(4), S(36), S(36)), Color.White,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (Theme.AppIcon(S(40)) is { } ic) g.DrawIcon(ic, new Rectangle(S(0), S(2), S(40), S(40)));
             TextRenderer.DrawText(g, "Jour Censored", Theme.H2, new Point(S(48), S(2)), Theme.Text);
             TextRenderer.DrawText(g, "sürüm " + (typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? ""), Theme.Small, new Point(S(49), S(24)), Theme.Muted);
         };
@@ -534,9 +535,18 @@ public sealed class MainForm : Form
             try { Clipboard.SetText(text); if (_audio is null) _status.Set("Kayıt panoya kopyalandı", StatusPill.State.Idle); }
             catch (Exception ex) { Log($"UYARI: Panoya kopyalanamadı: {ex.Message}"); }
         };
+        var openLogs = new Button { Text = "Kayıt klasörünü aç", AutoSize = true, Dock = DockStyle.Right };
+        openLogs.Click += (_, _) =>
+        {
+            // Önceki oturumların kaydı ve çökme dosyaları (cokme-*.txt) burada.
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CrashGuard.LogDir) { UseShellExecute = true }); }
+            catch (Exception ex) { Log($"UYARI: Klasör açılamadı: {ex.Message}"); }
+        };
         logBar.Controls.Add(clearLog);
         logBar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
         logBar.Controls.Add(copyLog);
+        logBar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
+        logBar.Controls.Add(openLogs);
         logBody.Controls.Add(_log);
         logBody.Controls.Add(logBar);
         AddPage(PLog, Page(PLog, "Programın yaptığı her şey; [BİP] satırları sansürlenen kelimeler", logBody));
@@ -1117,6 +1127,7 @@ public sealed class MainForm : Form
         }
         SaveWords();
         _starting = true;
+        CrashGuard.MarkSession("başlatılıyor (" + (SelectedEngine == "whisper" ? $"Whisper {SelectedWhisperModel}, {(_wGpu.Checked ? "ekran kartı" : "işlemci")}" : "Vosk") + $", kaynak {_cfg.CaptureTarget})");
         _startBtn.Enabled = false;
         _status.Set("Başlatılıyor…", StatusPill.State.Busy);
         _asrMs = _asrRecMs = null;
@@ -1193,6 +1204,7 @@ public sealed class MainForm : Form
         _startBtn.Kind = RoundButton.Style.Neutral;
         UpdateDashboard();
         _tray.Text = "Jour Censored — YAYINDA";
+        CrashGuard.MarkSession("yayında (" + (_cfg.AsrEngine == "vosk" ? "Vosk" : $"Whisper {_cfg.WhisperModel}") + ")");
         Log("Çalışıyor. Live Studio'da Pencere yakalama → \"" + DelayedVideo.WindowTitle + "\" seçili olmalı.");
     }
 
@@ -1217,6 +1229,7 @@ public sealed class MainForm : Form
     private void OnStopped()
     {
         _starting = false;
+        if (!_exiting) CrashGuard.MarkSession("açık (durdu)");
         _statMic.Value = 0;
         _startBtn.Text = StartText;
         _startBtn.Enabled = true;
@@ -1305,7 +1318,11 @@ public sealed class MainForm : Form
     }
 
     // ------------------------------------------------------------------ kayıt
-    public void Log(string msg) => _logQ.Enqueue(msg); // her iş parçacığından güvenli
+    public void Log(string msg)
+    {
+        _logQ.Enqueue(msg); // her iş parçacığından güvenli
+        CrashGuard.Write(msg); // program çökse de dosyada kalsın
+    }
 
     private static readonly System.Text.RegularExpressions.Regex AsrSpeed =
         new(@"pencere başına (\d+) ms.*gecikme: (\d+) ms", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -1433,6 +1450,18 @@ public sealed class MainForm : Form
                      : new(false, "Yayın Görüntüsü gizli değil", "Gizleyin (yoksa sonsuz ayna)", PVideo));
         _checklist.SetItems(items);
         UpdateLiveStats();
+    }
+
+    /// <summary>Önceki oturum çöktüyse kayda yazar ve bir kez söyler; sonra bu oturumun işaretini koyar.</summary>
+    private void ReportPreviousCrash()
+    {
+        var lines = CrashGuard.PreviousCrash();
+        CrashGuard.MarkSession("açık");
+        if (lines is null) return;
+        foreach (var l in lines) Log(l.StartsWith(' ') ? l : "UYARI: " + l);
+        Log($"  Kayıt dosyası: {CrashGuard.LogFile}");
+        Shown += (_, _) => BeginInvoke(() => Warn("Önceki oturum",
+            lines[0] + "\n\nAyrıntılar Kayıt sayfasında. Tekrarlarsa Kayıt → \"Kaydı kopyala\" ile gönderin.", _startHidden, PLog));
     }
 
     // ------------------------------------------------------------------ sihirbaz
@@ -1589,6 +1618,7 @@ public sealed class MainForm : Form
         _poller?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
+        CrashGuard.EndSession();
         base.OnFormClosing(e);
     }
 }

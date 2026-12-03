@@ -50,6 +50,15 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "Whisper self-test basarisiz (kod $($p.ExitCode))"; exit 1 }
           Remove-Item dist\selftest.txt
 
+      # Whisper ayrı işlemde: ses borudan gider, işlem öldürülünce yeniden başlar ve tanımaya devam eder.
+      - name: Whisper ayrı işlemde çalışıyor ve çökünce yeniden başlıyor mu?
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\JourCensored.exe -ArgumentList "--whisper-remote-selftest","$PWD\ggml-base-q5_1.bin","$PWD\tests\data\tr-ornek.wav" -Wait -PassThru
+          Get-Content dist\selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "Ayri islem Whisper testi basarisiz (kod $($p.ExitCode))"; exit 1 }
+          Remove-Item dist\selftest.txt
+
       - name: Exe başlıyor mu?
         shell: pwsh
         run: |
@@ -69,6 +78,8 @@ jobs:
           New-Item -ItemType Directory -Force shots | Out-Null
           foreach ($k in $pages.Keys) {
             $env:JC_PAGE = $pages[$k]
+            # Önceki açılış zorla kapatıldı: "önceki oturum çöktü" uyarısı görüntüye girmesin.
+            Remove-Item dist\logs\oturum.txt -ErrorAction SilentlyContinue
             $p = Start-Process dist\JourCensored.exe -PassThru
             Start-Sleep -Seconds 8
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -86,6 +97,7 @@ jobs:
         run: |
           Remove-Item dist\*.pdb -ErrorAction SilentlyContinue
           Remove-Item dist\config.json, dist\yasakli_kelimeler.txt, dist\izinli_kelimeler.txt -ErrorAction SilentlyContinue
+          Remove-Item dist\logs -Recurse -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path dist\* -DestinationPath JourCensored.zip
           Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
 

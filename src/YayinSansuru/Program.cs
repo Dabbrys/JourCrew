@@ -9,6 +9,11 @@ static class Program
     {
         if (args.Length == 3 && args[0] == "--whisper-selftest")
             return SelfTest.RunWhisper(args[1], args[2]);
+        // Whisper'ın ayrı işlemi (ana program kendini bu bağımsızla başlatır); tek kopya denetiminden önce.
+        if (args.Length > 0 && args[0] == YayinSansuru.Audio.WhisperWorker.Arg)
+            return YayinSansuru.Audio.WhisperWorker.Run(args);
+        if (args.Length == 3 && args[0] == "--whisper-remote-selftest")
+            return SelfTest.RunRemoteWhisper(args[1], args[2]);
         if (args.Length == 1 && args[0] == "--shader-selftest")
             return SelfTest.RunShader();
 
@@ -20,8 +25,7 @@ static class Program
             return 0;
         }
         ApplicationConfiguration.Initialize();
-        Application.ThreadException += (_, e) =>
-            MessageBox.Show(e.Exception.Message, "Beklenmeyen hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        CrashGuard.Install(); // kayıt dosyası + beklenmeyen hatalar (çökmeden önce)
         bool tray = args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
         Application.Run(new MainForm(tray));
         return 0;
