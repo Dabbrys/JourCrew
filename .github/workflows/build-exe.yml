@@ -22,11 +22,16 @@ jobs:
       - name: Testler
         run: dotnet test tests/YayinSansuru.Tests -c Release
 
+      # Sürüm etiketinde (v1.2.0) exe'nin sürümü etiketten gelir; yoksa csproj'daki. Otomatik
+      # güncelleme bu sürümü etiketle karşılaştırır: uyuşmazsa güncelleme şeridi hiç kaybolmaz.
       - name: Exe derle
-        run: >
-          dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -o dist
+        shell: pwsh
+        run: |
+          $ver = @()
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) { $ver = @("-p:Version=" + "${{ github.ref_name }}".TrimStart("v")) }
+          dotnet publish src/YayinSansuru -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true -o dist @ver
 
       - name: Görüntü shader'ı derleniyor mu?
         shell: pwsh

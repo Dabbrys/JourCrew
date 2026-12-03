@@ -51,8 +51,9 @@ public static class UpdateCheck
             }
             return null;
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {
+            // Beklenmeyen türde alan (ör. sayı olan tag_name) veya dizi kökü: güncelleme yok say.
             return null;
         }
     }

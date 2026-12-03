@@ -142,6 +142,7 @@ public sealed class MainForm : Form
     private readonly Label _updateText = new() { AutoSize = true, Font = Theme.Strong, ForeColor = Theme.Text, Location = new Point(16, 13) };
     private readonly RoundButton _updateBtn = new(RoundButton.Style.Primary) { Text = "Güncelle", Size = new Size(120, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private UpdateCheck.Release? _release;
+    private bool _updating, _wizardOpen;
     private readonly CheckBox _toTray = new() { Text = "Pencere kapatılınca sistem tepsisinde çalışmaya devam et", AutoSize = true };
     private readonly Label _modelLbl = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
     private readonly Button _modelBtn = new() { Text = "Modeli indir (~35 MB)", AutoSize = true };
@@ -217,6 +218,9 @@ public sealed class MainForm : Form
         // Atama beklerken oyuna geçilirse ilk oyun tuşu kısayol olarak kaydedilmesin.
         Deactivate += (_, _) => _poller?.CancelCapture();
         _timer.Start();
+        if (Updater.ConsumeFailure())
+            Log("UYARI: Son güncelleme dosyaları kopyalayamadı (antivirüs veya yazma izni). Program eski/karışık sürümde olabilir: " +
+                "GitHub'dan zip'i indirip elle çıkarın. Ayrıntı: %TEMP%\\JourCensoredUpdate\\robocopy.log");
         if (_cfg.CheckUpdates) _ = CheckUpdateLater();
         _ = Handle; // gizli açılışta da BeginInvoke çalışsın
         if (_cfg.AutoStart) BeginInvoke(StartAll);
@@ -1093,6 +1097,8 @@ public sealed class MainForm : Form
     private void StartAll(bool quiet)
     {
         if (_audio is not null || _video is not null || _starting) return;
+        // Güncelleme inerken (program birazdan kapanacak) veya sihirbaz açıkken başlatma.
+        if (_updating || _wizardOpen) return;
         if (SelectedEngine == "whisper" && !WhisperModels.IsDownloaded(_base, SelectedWhisperModel))
         {
             Warn("Model yok", "Önce Sansür sayfasından Whisper modelini indirin.", quiet, PCensor);
@@ -1441,7 +1447,10 @@ public sealed class MainForm : Form
         LoadSources();
         var sources = _source.Items.Cast<string>().Zip(_sourceValues).Where(p => !p.First.EndsWith("(şu an kapalı)")).ToList();
         using var w = new SetupWizard(_base, Collect(), sources);
-        var ok = w.ShowDialog(this) == DialogResult.OK;
+        _wizardOpen = true;
+        bool ok;
+        try { ok = w.ShowDialog(this) == DialogResult.OK; }
+        finally { _wizardOpen = false; }
         // İptal edilse de bir daha her açılışta kendiliğinden açılmasın.
         if (!File.Exists(_cfgPath)) try { _cfg.Save(_cfgPath); } catch { }
         if (!ok || w.Result is not { } r) return;
@@ -1457,11 +1466,16 @@ public sealed class MainForm : Form
         _wGpu.Checked = r.Gpu;
         int si = _sourceValues.IndexOf(r.SourceValue);
         if (si >= 0) _source.SelectedIndex = si;
-        _cfg.VideoWindowHidden = r.HideView;
-        if (r.AddDefaultList) AddDefaultProfanity();
-        SaveWords();
         UpdateWhisperState();
-        if (!SaveSettings(showStatus: true)) return;
+        bool hiddenBefore = _cfg.VideoWindowHidden;
+        _cfg.VideoWindowHidden = r.HideView;
+        // Önce ayarlar (doğrulama burada); kaydedilemezse kelime listesine dokunma.
+        if (!SaveSettings(showStatus: true))
+        {
+            _cfg.VideoWindowHidden = hiddenBefore;
+            return;
+        }
+        if (r.AddDefaultList) AddDefaultProfanity(); // listeyi de kaydeder
         Log("Kurulum sihirbazı tamamlandı.");
         ShowPage(PHome);
         if (r.StartNow) StartAll();
@@ -1487,8 +1501,9 @@ public sealed class MainForm : Form
             Warn("Güncelleme", "Güncellemek için önce sansürü durdurun (Durdur).", quiet: false);
             return;
         }
-        SaveSettings(showStatus: false, quiet: true);
+        if (!SaveSettings(showStatus: false)) return; // kaydedilemeyen değişiklik kaybolmasın
         SaveWords();
+        _updating = true;
         _updateBtn.Enabled = _startBtn.Enabled = false;
         try
         {
@@ -1499,6 +1514,7 @@ public sealed class MainForm : Form
         }
         catch (Exception e)
         {
+            _updating = false;
             _updateBtn.Enabled = _startBtn.Enabled = true;
             _updateText.Text = "Güncelleme indirilemedi.";
             MessageBox.Show(this, $"{e.Message}\n\nİnternet bağlantınızı kontrol edip tekrar deneyin ya da GitHub'dan elle indirin.",

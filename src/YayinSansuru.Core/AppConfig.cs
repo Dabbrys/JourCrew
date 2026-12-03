@@ -111,6 +111,7 @@ public sealed class AppConfig
     public void Clamp()
     {
         Fps = Math.Clamp(Fps, MinFps, MaxFps);
+        if (string.IsNullOrWhiteSpace(AllowFile)) AllowFile = "izinli_kelimeler.txt";
         DelayMs = Math.Clamp(DelayMs, 300, MaxDelayMs);
         VideoOffsetMs = Math.Clamp(VideoOffsetMs, -MaxOffsetMs, MaxOffsetMs);
         MicVolume = Math.Clamp(MicVolume, 0, 2);

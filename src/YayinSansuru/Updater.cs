@@ -13,6 +13,21 @@ namespace YayinSansuru;
 /// </summary>
 public static class Updater
 {
+    /// <summary>Betik kopyalayamazsa buraya yazar; program açılınca kullanıcıya söyler.</summary>
+    public static string FailedMarker => Path.Combine(Path.GetTempPath(), "JourCensoredUpdate", "basarisiz.txt");
+
+    /// <summary>Son güncelleme yarım kaldıysa true (işaret silinir).</summary>
+    public static bool ConsumeFailure()
+    {
+        try
+        {
+            if (!File.Exists(FailedMarker)) return false;
+            File.Delete(FailedMarker);
+            return true;
+        }
+        catch { return false; }
+    }
+
     public static Version Current => typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
     private static HttpClient Client(TimeSpan timeout)
@@ -90,8 +105,10 @@ public static class Updater
             .AppendLine("@echo off")
             .AppendLine("chcp 65001 >nul")
             .AppendLine(":wait")
-            .AppendLine($"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
-            .AppendLine($"robocopy \"{unpacked}\" \"{appDir}\" /E /R:5 /W:1 /XF config.json yasakli_kelimeler.txt izinli_kelimeler.txt /XD models >nul")
+            .AppendLine($"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)")
+            // Antivirüs dosyayı kısa süre kilitleyebilir: 30 kez dene. 8 ve üstü robocopy hatasıdır.
+            .AppendLine($"robocopy \"{unpacked}\" \"{appDir}\" /E /R:30 /W:1 /XF config.json yasakli_kelimeler.txt izinli_kelimeler.txt /XD models /NP /LOG:\"{Path.Combine(work, "robocopy.log")}\"")
+            .AppendLine($"if errorlevel 8 echo hata> \"{FailedMarker}\"")
             .AppendLine($"start \"\" \"{Path.Combine(appDir, "JourCensored.exe")}\"")
             .ToString();
         await File.WriteAllTextAsync(script, cmd, new UTF8Encoding(false), ct).ConfigureAwait(false);
