@@ -550,7 +550,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// Monitör yenilemesiyle çizer: kendi zamanlayıcısıyla (Sleep) çizmek, yenilemeyle uyumsuz
     /// olduğu için kareleri düzensiz gösteriyordu (takılma). Her turda swapchain'in "hazırım"
     /// sinyali beklenir (kilit dışında, yakalamayı bekletmez), sonra <c>şimdi − gecikme</c>'nin karesi
-    /// çizilip vsync ile sunulur.
+    /// çizilip vsync ile sunulur. Yüksek Hz monitörde her yenilemede değil, kaynak fps'e yetecek
+    /// sıklıkta sunulur (<see cref="VsyncCounter.SyncInterval"/>).
     /// </summary>
     private void RenderLoop()
     {
@@ -565,6 +566,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             using var backRtv = _device!.CreateRenderTargetView(back);
             long fpsStart = Stopwatch.GetTimestamp();
             int presented = 0;
+            int interval = 1; // kaç yenilemede bir sunulur: kaynak fps'e göre, saniyede bir güncellenir
             while (_running)
             {
                 // En fazla ~2 kare bekle: Windows pencereyi çizmiyorsa (ör. ekran dışında) 100 ms beklemek
@@ -584,7 +586,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                 }
                 // Kilit dışında: vsync beklerken yakalama iş parçacıkları bekletilmesin (cihaz çok iş
                 // parçacıklı korumalı; bağlam erişimi D3D tarafından sıralanır).
-                var hr = _swap.Present(1, PresentFlags.None);
+                var hr = _swap.Present((uint)interval, PresentFlags.None);
                 if (hr.Failure)
                 {
                     string why = $"0x{hr.Code:X8}";
@@ -599,7 +601,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                     RenderFps = presented * (double)freq / (t - fpsStart);
                     presented = 0;
                     fpsStart = t;
-                    SampleVsync(t, freq);
+                    SampleVsync(t, freq, interval);
+                    interval = VsyncCounter.SyncInterval(_vsync.MonitorHz, _cfg.Fps);
                 }
                 // Görünmüyorsa (ör. tam ekran başka uygulama) vsync beklemez: boşa dönmesin.
                 if (hr.Code == DxgiStatusOccluded || _frameWaitable == IntPtr.Zero) Thread.Sleep(fallbackMs);
@@ -616,12 +619,12 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         }
     }
 
-    private void SampleVsync(long t, long freq)
+    private void SampleVsync(long t, long freq, int interval)
     {
         try
         {
             var r = _swap!.GetFrameStatistics(out var st);
-            if (r.Success) _vsync.Sample(st.PresentCount, st.SyncRefreshCount, t, freq);
+            if (r.Success) _vsync.Sample(st.PresentCount, st.SyncRefreshCount, t, freq, interval);
             else _vsync.Reset(); // pencere gizli/taşındı vb.: istatistik yok
         }
         catch { _vsync.Reset(); }
