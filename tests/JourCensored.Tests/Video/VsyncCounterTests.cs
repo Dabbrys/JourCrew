@@ -43,6 +43,30 @@ public class VsyncCounterTests
     }
 
     [Fact]
+    public void EveryNthRefreshPresentedMeansNoMisses()
+    {
+        var c = new VsyncCounter();
+        c.Sample(100, 500, 0, F, syncInterval: 4);
+        c.Sample(160, 740, F, F, syncInterval: 4); // 240 Hz, her 4 yenilemede bir kare: 60 fps, eksiksiz
+        Assert.Equal(240, c.MonitorHz, 3);
+        Assert.Equal(0, c.MissedPerSecond, 3);
+        c.Sample(210, 980, 2 * F, F, syncInterval: 4); // 60 bekleniyordu, 50 geldi
+        Assert.Equal(10, c.MissedPerSecond, 3);
+    }
+
+    [Theory]
+    [InlineData(240, 60, 4)]
+    [InlineData(218, 60, 3)]
+    [InlineData(144, 60, 2)]
+    [InlineData(165, 60, 2)]
+    [InlineData(60, 60, 1)]
+    [InlineData(75, 60, 1)]
+    [InlineData(240, 30, 4)] // en fazla 4 (DXGI sınırı)
+    [InlineData(0, 60, 1)]   // henüz ölçülmedi
+    public void SyncInterval_DrawsAtLeastSourceFps(double hz, int fps, int expected) =>
+        Assert.Equal(expected, VsyncCounter.SyncInterval(hz, fps));
+
+    [Fact]
     public void ResetDropsBaseline()
     {
         var c = new VsyncCounter();
