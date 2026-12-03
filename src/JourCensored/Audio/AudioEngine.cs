@@ -50,6 +50,8 @@ public sealed class AudioEngine : IDisposable
     /// <summary>Yayına giden sesin o anki gecikmesi (ms); görüntü gecikmesi bunu izler.</summary>
     public double CurrentDelayMs => _micFifo.CurrentDelayFrames * 1000.0 / _rate;
     public event Action? Stopped;
+    /// <summary>Whisper kelime dosyalarını yayın sürerken yeniden okur; Vosk Durdur → Başlat ister.</summary>
+    public bool ReloadsWordsLive => _cfg.AsrEngine != "vosk";
 
     public AudioEngine(AppConfig cfg, Action<string> log)
     {
