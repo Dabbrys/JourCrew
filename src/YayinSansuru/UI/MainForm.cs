@@ -64,13 +64,35 @@ public sealed class MainForm : Form
     private static IEnumerable<(string, string)> Bindings(AppConfig c) => HotkeyActions.Select(a => (a.Action, HotkeyOf(c, a.Action)));
 
     // Üst çubuk
-    private readonly Button _startBtn = new() { Text = "▶ Başlat", Width = 110, Height = 32 };
-    private readonly Label _status = new() { Text = "Durdu", AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(0, 8, 0, 0) };
-    private readonly Button _muteBtn = new() { Text = "🔇 Sustur", Width = 130, Height = 32, Enabled = false };
-    private readonly Button _testBtn = new() { Text = "Test bip", Width = 80, Height = 32, Enabled = false };
-    private readonly Label _beepLbl = new() { Text = "Bip: 0", AutoSize = true, Padding = new Padding(8, 8, 0, 0) };
-    private readonly Label _fpsLbl = new() { Text = "", AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(8, 8, 0, 0) };
-    private readonly ProgressBar _level = new() { Width = 140, Height = 18, Maximum = 100 };
+    private const string StartText = "▶  Başlat", StopText = "■  Durdur";
+    private readonly RoundButton _startBtn = new(RoundButton.Style.Primary) { Text = StartText, Size = new Size(132, 40), Radius = 12 };
+    private readonly StatusPill _status = new() { Margin = new Padding(14, 4, 0, 0) };
+    private readonly RoundButton _muteBtn = new() { Text = "Sustur", Enabled = false, AutoSize = true };
+    private readonly RoundButton _testBtn = new() { Text = "Test bip", Enabled = false, AutoSize = true };
+    private readonly RoundButton _hideBtn = new() { Text = "Görüntüyü gizle", Enabled = false, AutoSize = true };
+
+    // Ana sayfa: canlı durum kartları
+    private readonly Meter _statMic = new() { Width = 200, Margin = new Padding(0, 12, 0, 10) };
+    private readonly Label _statMicSub = SubLabel();
+    private readonly Label _statBeeps = BigLabel(Theme.Danger), _statBeepSub = SubLabel();
+    private readonly Label _statFps = BigLabel(Theme.Text), _statFpsSub = SubLabel();
+    private readonly Label _statAsr = BigLabel(Theme.Text), _statAsrSub = SubLabel();
+    private readonly ChecklistView _checklist = new() { Dock = DockStyle.Fill };
+    private readonly EventsView _events = new() { Dock = DockStyle.Fill };
+
+    // Ana sayfa: hızlı ayarlar (asıl denetimlerle eşlenir)
+    private readonly TrackBar _qDelay = new() { Minimum = 3, Maximum = AppConfig.MaxDelayMs / 100, TickStyle = TickStyle.None, AutoSize = false, Height = 30, Dock = DockStyle.Top };
+    private readonly Label _qDelayVal = new() { AutoSize = true, Font = Theme.Mono, ForeColor = Theme.Muted, Anchor = AnchorStyles.Right };
+    private readonly RoundButton[] _qSounds = { new(RoundButton.Style.Segment) { Text = "Bip" }, new(RoundButton.Style.Segment) { Text = "Sessizlik" }, new(RoundButton.Style.Segment) { Text = "Ses dosyası" } };
+    private readonly ComboBox _qModel = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private readonly ComboBox _qSource = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private bool _syncing;
+
+    // Ana sayfa için toplanan durum
+    private int? _asrMs, _asrRecMs;
+    private DateTime? _lastBeepAt;
+    private bool _hasCable = true;
+    private int _wordCount, _lastBeeps;
 
     // Ses
     private readonly ComboBox _mic = Combo(), _game = Combo(), _out = Combo();
@@ -85,8 +107,8 @@ public sealed class MainForm : Form
     private readonly ComboBox _res = Combo();
     private readonly NumericUpDown _offset = Num(-AppConfig.MaxOffsetMs, AppConfig.MaxOffsetMs, 10);
     private readonly CheckBox _cursor = new() { Text = "Fare imlecini göster", AutoSize = true };
-    private readonly Label _vram = new() { AutoSize = true, ForeColor = Color.Gray };
-    private readonly Label _monWarn = new() { AutoSize = true, ForeColor = Color.FromArgb(0xd3, 0x54, 0x00), MaximumSize = new Size(560, 0) };
+    private readonly Label _vram = new() { AutoSize = true, ForeColor = Theme.Muted };
+    private readonly Label _monWarn = new() { AutoSize = true, ForeColor = Theme.Warn, MaximumSize = new Size(560, 0) };
 
     // Sansür
     private readonly ComboBox _censorMode = Combo();
@@ -105,24 +127,29 @@ public sealed class MainForm : Form
 
     // Kelimeler
     private readonly TextBox _words = new() { Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font("Consolas", 11) };
-    private readonly Label _wordsInfo = new() { AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(6, 6, 0, 0) };
+    private readonly Label _wordsInfo = new() { AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(6, 6, 0, 0) };
 
     // Kayıt
-    private readonly RichTextBox _log = new() { ReadOnly = true, Dock = DockStyle.Fill, Font = new Font("Consolas", 10), BackColor = SystemColors.Window };
+    private readonly RichTextBox _log = new() { ReadOnly = true, Dock = DockStyle.Fill, Font = Theme.Mono };
 
     // Genel
-    private readonly Button _hideBtn = new() { Text = "Görüntüyü gizle", Width = 120, Height = 32, Enabled = false };
     private readonly CheckBox _winStart = new() { Text = "Windows açılınca çalıştır (sistem tepsisinde)", AutoSize = true };
     private readonly CheckBox _autoStart = new() { Text = "Program açılınca sansürü otomatik başlat", AutoSize = true };
     private readonly CheckBox _toTray = new() { Text = "Pencere kapatılınca sistem tepsisinde çalışmaya devam et", AutoSize = true };
     private readonly Label _modelLbl = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
     private readonly Button _modelBtn = new() { Text = "Modeli indir (~35 MB)", AutoSize = true };
     private readonly ProgressBar _modelBar = new() { Width = 160, Visible = false, Maximum = 100 };
-    private readonly Label _cableWarn = new() { AutoSize = true, ForeColor = Color.FromArgb(0xc0, 0x39, 0x2b), Visible = false, Text = "VB-Audio Virtual Cable bulunamadı. Kurup bilgisayarı yeniden başlatın:" };
+    private readonly Label _cableWarn = new() { AutoSize = true, ForeColor = Theme.Danger, Visible = false, Text = "VB-Audio Virtual Cable bulunamadı. Kurup bilgisayarı yeniden başlatın:" };
     private readonly LinkLabel _cableLink = new() { AutoSize = true, Text = "https://vb-audio.com/Cable/", Visible = false };
 
-    private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
-    private readonly TabPage _logTab = new("Kayıt");
+    // Sayfalar (sol menü)
+    private const string PHome = "Ana Sayfa", PAudio = "Ses", PVideo = "Görüntü", PCensor = "Sansür", PWords = "Yasaklı Kelimeler",
+                         PKeys = "Kısayollar", PLog = "Kayıt", PSettings = "Ayarlar";
+    private static readonly string[] PageOrder = { PHome, PAudio, PVideo, PCensor, PWords, PKeys, PLog, PSettings };
+    private readonly Dictionary<string, Control> _pages = new();
+    private readonly Dictionary<string, RoundButton> _nav = new();
+    private readonly Panel _pagesHost = new() { Dock = DockStyle.Fill, BackColor = Theme.Bg };
+    private string _page = PHome;
     private readonly NotifyIcon _tray = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 100 };
 
@@ -136,13 +163,22 @@ public sealed class MainForm : Form
         _cfg.ModelPath = Path.Combine(_base, "models", ModelDownloader.ModelName);
         if (!File.Exists(_cfg.WordsFile)) File.WriteAllText(_cfg.WordsFile, WordsTemplate);
 
+        SuspendLayout();
+        // Boyutlar 96 DPI'ye göre yazıldı; yüksek DPI ekranlarda WinForms orantılı büyütür.
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
         Text = "Jour Censored";
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
-        ClientSize = new Size(800, 640);
-        MinimumSize = new Size(700, 560);
-        Font = new Font("Segoe UI", 9.5f);
+        ClientSize = new Size(1180, 760);
+        MinimumSize = new Size(940, 640);
+        Font = Theme.Base;
+        BackColor = Theme.Bg;
+        ForeColor = Theme.Text;
 
         BuildLayout();
+        Theme.Apply(this);
+        ResumeLayout(false);
+        _status.Set("Durdu", StatusPill.State.Idle);
         LoadValues();
         LoadDevices();
         LoadSources();
@@ -166,12 +202,16 @@ public sealed class MainForm : Form
 
     // ------------------------------------------------------------------ yerleşim
     private static ComboBox Combo() => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 420 };
-    private static NumericUpDown Num(int min, int max, int inc) => new() { Minimum = min, Maximum = max, Increment = inc, Width = 90 };
+    private static NumericUpDown Num(int min, int max, int inc) => new() { Minimum = min, Maximum = max, Increment = inc, Width = 100 };
     private static TrackBar Track(int max) => new() { Minimum = 0, Maximum = max, TickFrequency = max / 10, Width = 300, AutoSize = false, Height = 30 };
+    private static Label SubLabel() => new() { AutoSize = true, Font = Theme.Small, ForeColor = Theme.Muted, Margin = new Padding(0, 2, 0, 0) };
+    private static Label BigLabel(Color c) => new() { AutoSize = true, Font = Theme.Big, ForeColor = c, Text = "—", Margin = new Padding(0, 2, 0, 0) };
+    private static Label Caption(string text) => new() { Text = text, AutoSize = true, Font = Theme.Small, ForeColor = Theme.Muted, Margin = Padding.Empty };
+    private static Label Heading(string text) => new() { Text = text, AutoSize = true, Font = Theme.H2, Margin = new Padding(0, 0, 0, 10) };
 
     private static TableLayoutPanel Grid()
     {
-        var g = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoScroll = true, Padding = new Padding(10) };
+        var g = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoScroll = true, Padding = new Padding(2, 2, 12, 2) };
         g.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         g.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         g.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -182,12 +222,23 @@ public sealed class MainForm : Form
     {
         int r = g.RowCount++;
         g.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        g.Controls.Add(new Label { Text = label, AutoSize = true, Padding = new Padding(0, 6, 8, 0) }, 0, r);
+        g.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Theme.TextSoft, Padding = new Padding(0, 7, 16, 0) }, 0, r);
+        c.Margin = new Padding(3, 3, 3, 8);
         g.Controls.Add(c, 1, r);
         if (hint is not null) g.Controls.Add(hint, 2, r);
     }
 
-    private static Label Hint(string text) => new() { Text = text, AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(6, 6, 0, 0) };
+    /// <summary>Bölüm başlığı satırı (ayar sayfalarında grupları ayırır).</summary>
+    private static void Section(TableLayoutPanel g, string title)
+    {
+        int r = g.RowCount++;
+        g.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var l = new Label { Text = title, AutoSize = true, Font = Theme.H2, Margin = new Padding(0, r == 0 ? 0 : 14, 0, 8) };
+        g.Controls.Add(l, 0, r);
+        g.SetColumnSpan(l, 3);
+    }
+
+    private static Label Hint(string text) => new() { Text = text, AutoSize = true, ForeColor = Theme.Muted, Padding = new Padding(6, 7, 0, 0) };
 
     private static Label Pct(TrackBar t)
     {
@@ -205,38 +256,133 @@ public sealed class MainForm : Form
         return f;
     }
 
+    /// <summary>Üstten alta dizilen, kendi boyunu alan sütun.</summary>
+    private static FlowLayoutPanel Stack(params Control[] cs)
+    {
+        var f = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, Dock = DockStyle.Fill, Margin = Padding.Empty };
+        f.Controls.AddRange(cs);
+        return f;
+    }
+
+    /// <summary>Başlık + açıklama + kart içinde içerik.</summary>
+    private Control Page(string title, string subtitle, Control body)
+    {
+        var page = new Panel { Dock = DockStyle.Fill, Padding = new Padding(28, 4, 14, 0), Visible = false };
+        var card = new Card { Margin = Padding.Empty };
+        card.Controls.Add(body);
+        var head = new Panel { Dock = DockStyle.Top, Height = 64 };
+        head.Controls.Add(new Label { Text = subtitle, AutoSize = true, ForeColor = Theme.Muted, Location = new Point(0, 34) });
+        head.Controls.Add(new Label { Text = title, AutoSize = true, Font = Theme.H1, Location = new Point(-2, 0) });
+        var gap = new Panel { Dock = DockStyle.Bottom, Height = 14 };
+        page.Controls.Add(card);
+        page.Controls.Add(head);
+        page.Controls.Add(gap);
+        return page;
+    }
+
+    private void AddPage(string name, Control page)
+    {
+        _pages[name] = page;
+        _pagesHost.Controls.Add(page);
+    }
+
+    private void ShowPage(string name)
+    {
+        if (!_pages.TryGetValue(name, out var target)) return;
+        _page = name;
+        _pagesHost.SuspendLayout();
+        foreach (var (n, p) in _pages) p.Visible = n == name;
+        _pagesHost.ResumeLayout();
+        foreach (var (n, b) in _nav) b.Selected = n == name;
+        if (name == PHome) UpdateDashboard();
+    }
+
     private void BuildLayout()
     {
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(8, 6, 8, 0), WrapContents = false };
-        top.Controls.AddRange(new Control[] { _startBtn, _status, _muteBtn, _testBtn, _hideBtn, _beepLbl, _fpsLbl,
-            new Label { Text = "Mikrofon:", AutoSize = true, Padding = new Padding(12, 8, 0, 0) }, _level });
-        _level.Margin = new Padding(4, 10, 0, 0);
+        // ---- sol menü
+        var sidebar = new Panel { Dock = DockStyle.Left, Width = 224, BackColor = Theme.Sidebar, Padding = new Padding(14, 18, 14, 16) };
+        sidebar.Paint += (_, e) => { using var p = new Pen(Theme.Border); e.Graphics.DrawLine(p, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height); };
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
+        foreach (var name in PageOrder)
+        {
+            var b = new RoundButton(RoundButton.Style.Nav) { Text = name, Width = 195, Height = 40, Margin = new Padding(0, 0, 0, 4), Radius = 9 };
+            b.Click += (_, _) => ShowPage(name);
+            _nav[name] = b;
+            nav.Controls.Add(b);
+        }
+        var logo = new Panel { Dock = DockStyle.Top, Height = 54 };
+        logo.Paint += (_, e) =>
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float k = logo.DeviceDpi / 96f;
+            int S(float v) => (int)Math.Round(v * k);
+            using (var path = Theme.Round(new RectangleF(S(2), S(4), S(36), S(36)), S(10)))
+            using (var b = new SolidBrush(Theme.Accent))
+                g.FillPath(b, path);
+            TextRenderer.DrawText(g, "JC", Theme.Strong, new Rectangle(S(2), S(4), S(36), S(36)), Color.White,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, "Jour Censored", Theme.H2, new Point(S(48), S(2)), Theme.Text);
+            TextRenderer.DrawText(g, "sürüm " + (typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? ""), Theme.Small, new Point(S(49), S(24)), Theme.Muted);
+        };
+        var footer = new Label
+        {
+            Dock = DockStyle.Bottom, AutoSize = false, Height = 92, Font = Theme.Small, ForeColor = Theme.Muted, BackColor = Theme.Input,
+            Padding = new Padding(10, 8, 10, 8),
+            Text = $"TikTok LIVE Studio:\nPencere yakalama → \"{DelayedVideo.WindowTitle}\"\nMikrofon → CABLE Output",
+        };
+        sidebar.Controls.Add(nav);
+        sidebar.Controls.Add(logo);
+        sidebar.Controls.Add(footer);
+
+        // ---- üst çubuk
+        var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 6, RowCount = 1, Padding = new Padding(28, 18, 28, 10) };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < 3; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _startBtn.Margin = Padding.Empty;
+        foreach (var b in new[] { _muteBtn, _testBtn, _hideBtn }) { b.Height = 40; b.Margin = new Padding(10, 0, 0, 0); }
+        top.Controls.Add(_startBtn, 0, 0);
+        top.Controls.Add(_status, 1, 0);
+        top.Controls.Add(_muteBtn, 3, 0);
+        top.Controls.Add(_testBtn, 4, 0);
+        top.Controls.Add(_hideBtn, 5, 0);
         _startBtn.Click += (_, _) => { if (_audio is null && _video is null) StartAll(); else StopAll(); };
         _muteBtn.Click += (_, _) => ToggleMute();
         _testBtn.Click += (_, _) => _audio?.TestBeep();
         _hideBtn.Click += (_, _) => ToggleVideoWindow();
 
+        AddPage(PHome, BuildHome());
+        _out.SelectedIndexChanged += (_, _) => UpdateDashboard();
+        _wGpu.CheckedChanged += (_, _) => UpdateDashboard();
+        _res.SelectedIndexChanged += (_, _) => UpdateDashboard();
+
         // Ses
         var ses = Grid();
         var refresh = new Button { Text = "Cihazları yenile", AutoSize = true };
         refresh.Click += (_, _) => LoadDevices();
+        Section(ses, "Cihazlar");
         Row(ses, "Mikrofon", _mic);
         Row(ses, "Oyun sesi", _game, Hint("oyunu duyduğunuz kulaklık/hoparlör"));
         Row(ses, "Çıkış", _out, Hint("CABLE Input olmalı"));
         Row(ses, "", refresh);
+        Section(ses, "Gecikme ve seviye");
         Row(ses, "Gecikme (ms)", _delay, Hint("kelimenin tanınması için ses ve görüntü bu kadar bekletilir"));
         Row(ses, "", _gameOn);
         Row(ses, "Mikrofon seviyesi", _micVol, Pct(_micVol));
         Row(ses, "Oyun sesi seviyesi", _gameVol, Pct(_gameVol));
-        AddTab("Ses", ses);
+        AddPage(PAudio, Page(PAudio, "Mikrofon, oyun sesi ve yayına giden çıkış", ses));
 
         // Görüntü
         var gor = Grid();
         var refreshSrc = new Button { Text = "Yenile", AutoSize = true };
         refreshSrc.Click += (_, _) => LoadSources();
         _res.Items.AddRange(new object[] { "1080p (1920x1080)", "720p (1280x720)", "Kaynak boyutu" });
+        Section(gor, "Kaynak");
         Row(gor, "Kaynak", _source, refreshSrc);
         Row(gor, "", _monWarn);
+        Section(gor, "Kalite");
         Row(gor, "FPS", _fps, Hint($"{AppConfig.MinFps}–{AppConfig.MaxFps}; yüksek FPS daha akıcı ama daha çok ekran kartı belleği ister"));
         Row(gor, "Çözünürlük", _res);
         Row(gor, "Görüntü ince ayarı (ms)", _offset, Hint("ses görüntüden önce geliyorsa azaltın, sonra geliyorsa artırın"));
@@ -248,12 +394,12 @@ public sealed class MainForm : Form
         _fps.ValueChanged += (_, _) => UpdateVram();
         _res.SelectedIndexChanged += (_, _) => UpdateVram();
         _delay.ValueChanged += (_, _) => UpdateVram();
-        AddTab("Görüntü", gor);
+        AddPage(PVideo, Page(PVideo, "Yayına gecikmeli giden oyun görüntüsü", gor));
 
         // Sansür
         var san = Grid();
         _censorMode.Items.AddRange(new object[] { "Bip", "Sessizlik", "Ses dosyası (WAV)" });
-        _censorMode.Width = 200;
+        _censorMode.Width = 220;
         var browse = new Button { Text = "Gözat…", AutoSize = true };
         browse.Click += (_, _) =>
         {
@@ -262,31 +408,31 @@ public sealed class MainForm : Form
         };
         _engine.Items.AddRange(new object[] { "Whisper (önerilen; küfürleri tanır)", "Vosk (hafif; küfürlerin çoğunu bilmez)" });
         _wModel.Items.AddRange(AppConfig.WhisperModels.Select(WhisperModels.Label).Cast<object>().ToArray());
+        Section(san, "Konuşma tanıma");
         Row(san, "Tanıma motoru", _engine);
         Row(san, "Whisper modeli", _wModel);
         Row(san, "", _wGpu);
         Row(san, "", _logTranscript);
         Row(san, "", Flow(_wModelLbl, _wModelBtn, _wModelBar));
-        Row(san, "", Hint("Whisper için gecikme (Ses sekmesi) en az 2000 ms, ekran kartı yoksa 3000 ms önerilir.\n" +
-                          "Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi Kayıt sekmesine yazar."));
+        Row(san, "", Hint("Whisper için gecikme (Ses sayfası) en az 2000 ms, ekran kartı yoksa 3000 ms önerilir.\n" +
+                          "Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi Ana Sayfa'da gösterir."));
         _engine.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModel.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModelBtn.Click += async (_, _) => await DownloadWhisperModel();
+        Section(san, "Sansür sesi");
         Row(san, "Sansür sesi", _censorMode);
         Row(san, "Ses dosyası", Flow(_soundPath, browse));
         Row(san, "Bip tonu (Hz)", _beepHz);
         Row(san, "Sansür sesi seviyesi", _beepVol, Pct(_beepVol));
         Row(san, "Pay (ms)", _pad, Hint("kelimenin önüne/arkasına eklenir"));
         Row(san, "", _grammar);
-        AddTab("Sansür", san);
+        AddPage(PCensor, Page(PCensor, "Konuşma tanıma motoru ve sansür sesi", san));
 
         // Kelimeler
-        var kel = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), RowCount = 3 };
-        kel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var kel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         kel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         kel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        kel.Controls.Add(new Label { Text = "Her satıra bir kelime. Ekli halleri de yakalamak için kökün sonuna * koyun (ör. kelime*).", AutoSize = true }, 0, 0);
-        kel.Controls.Add(_words, 0, 1);
+        kel.Controls.Add(_words, 0, 0);
         var saveW = new Button { Text = "Kaydet", AutoSize = true };
         var checkW = new Button { Text = "Model sözlüğünde kontrol et", AutoSize = true };
         var addDefault = new Button { Text = "Hazır Türkçe küfür listesini ekle", AutoSize = true };
@@ -294,52 +440,194 @@ public sealed class MainForm : Form
         saveW.Click += (_, _) => SaveWords();
         checkW.Click += (_, _) => CheckWords();
         _words.TextChanged += (_, _) => CountWords();
-        kel.Controls.Add(Flow(saveW, addDefault, checkW, _wordsInfo), 0, 2);
-        AddTab("Yasaklı Kelimeler", kel);
+        var wordsBar = Flow(saveW, addDefault, checkW, _wordsInfo);
+        wordsBar.Margin = new Padding(0, 10, 0, 0);
+        kel.Controls.Add(wordsBar, 0, 1);
+        AddPage(PWords, Page(PWords, "Her satıra bir kelime. Ekli halleri de yakalamak için kökün sonuna * koyun (ör. kelime*).", kel));
 
-        // Kayıt
-        _logTab.Controls.Add(_log);
-        _tabs.TabPages.Add(_logTab);
-
-        // Genel
-        var gen = Grid();
+        // Kısayollar
+        var keys = Grid();
+        Section(keys, "Kısayollar");
         foreach (var (action, label) in HotkeyActions)
         {
-            var box = new TextBox { Width = 170, ReadOnly = true };
+            var box = new TextBox { Width = 200, ReadOnly = true };
             var assign = new Button { Text = "Ata", AutoSize = true };
             var clear = new Button { Text = "Temizle", AutoSize = true };
             assign.Click += (_, _) => CaptureHotkey(box);
             clear.Click += (_, _) => { _poller?.CancelCapture(); box.Text = ""; box.Tag = ""; };
             _hkBoxes[action] = box;
-            Row(gen, label, Flow(box, assign, clear));
+            Row(keys, label, Flow(box, assign, clear));
         }
-        Row(gen, "", Hint("Ata'ya basıp tuşa veya kombinasyona basın (Ctrl/Alt/Shift, fare yan tuşları dahil; Esc: iptal).\n" +
-                          "Kısayollar oyun açıkken de çalışır ve tuşu oyundan almaz."));
+        Row(keys, "", Hint("Ata'ya basıp tuşa veya kombinasyona basın (Ctrl/Alt/Shift, fare yan tuşları dahil; Esc: iptal).\n" +
+                           "Kısayollar oyun açıkken de çalışır ve tuşu oyundan almaz."));
+        AddPage(PKeys, Page(PKeys, "Oyun açıkken de çalışan tuşlar", keys));
+
+        // Kayıt
+        var logBody = new Panel { Dock = DockStyle.Fill };
+        var clearLog = new Button { Text = "Kaydı temizle", AutoSize = true, Dock = DockStyle.Right };
+        clearLog.Click += (_, _) => _log.Clear();
+        var logBar = new Panel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 10, 0, 0) };
+        logBar.Controls.Add(clearLog);
+        logBody.Controls.Add(_log);
+        logBody.Controls.Add(logBar);
+        AddPage(PLog, Page(PLog, "Programın yaptığı her şey; [BİP] satırları sansürlenen kelimeler", logBody));
+
+        // Ayarlar
+        var gen = Grid();
+        Section(gen, "Başlangıç");
         Row(gen, "", _winStart);
         Row(gen, "", _autoStart);
         Row(gen, "", _toTray);
+        Section(gen, "Vosk (eski, hafif motor)");
         Row(gen, "Konuşma modeli", Flow(_modelLbl, _modelBtn, _modelBar));
         Row(gen, "", _cableWarn);
         Row(gen, "", _cableLink);
         _modelBtn.Click += async (_, _) => await DownloadModel();
         _cableLink.LinkClicked += (_, _) => Process.Start(new ProcessStartInfo(_cableLink.Text) { UseShellExecute = true });
-        AddTab("Genel", gen);
+        AddPage(PSettings, Page(PSettings, "Program açılışı ve diğer ayarlar", gen));
 
-        var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(8, 4, 8, 4), FlowDirection = FlowDirection.RightToLeft };
-        var save = new Button { Text = "Ayarları kaydet", AutoSize = true };
+        // ---- alt çubuk
+        var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, Padding = new Padding(28, 6, 28, 12), FlowDirection = FlowDirection.RightToLeft };
+        var save = new RoundButton(RoundButton.Style.Secondary) { Text = "Ayarları kaydet", AutoSize = true, Margin = Padding.Empty };
         save.Click += (_, _) => SaveSettings(showStatus: true);
         bottom.Controls.Add(save);
 
-        Controls.Add(_tabs);
-        Controls.Add(bottom);
-        Controls.Add(top);
+        var main = new Panel { Dock = DockStyle.Fill };
+        main.Controls.Add(_pagesHost);
+        main.Controls.Add(bottom);
+        main.Controls.Add(top);
+        Controls.Add(main);
+        Controls.Add(sidebar);
+        ShowPage(PHome);
     }
 
-    private void AddTab(string title, Control content)
+    private Control BuildHome()
     {
-        var p = new TabPage(title);
-        p.Controls.Add(content);
-        _tabs.TabPages.Add(p);
+        var page = new Panel { Dock = DockStyle.Fill, Padding = new Padding(28, 4, 14, 0), Visible = false };
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        // canlı durum kartları
+        var stats = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
+        for (int i = 0; i < 4; i++) stats.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        Card StatCard(params Control[] cs) { var c = new Card(); c.Controls.Add(Stack(cs)); return c; }
+        var micCard = StatCard(Caption("Mikrofon"), _statMic, _statMicSub);
+        micCard.Resize += (_, _) => _statMic.Width = Math.Max(40, micCard.ClientSize.Width - micCard.Padding.Horizontal - 2);
+        stats.Controls.Add(micCard, 0, 0);
+        stats.Controls.Add(StatCard(Caption("Bu yayında bip"), _statBeeps, _statBeepSub), 1, 0);
+        stats.Controls.Add(StatCard(Caption("Görüntü"), _statFps, _statFpsSub), 2, 0);
+        stats.Controls.Add(StatCard(Caption("Tanıma hızı"), _statAsr, _statAsrSub), 3, 0);
+
+        // hazırlık / hızlı ayarlar / son olaylar
+        var lower = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        for (int i = 0; i < 3; i++) lower.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+
+        var checkCard = new Card();
+        checkCard.Controls.Add(_checklist);
+        checkCard.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 38, Controls = { Heading("Hazırlık") } });
+        _checklist.ItemClicked += ShowPage;
+
+        var quick = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+        quick.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        Label QLabel(string t) => new() { Text = t, AutoSize = true, ForeColor = Theme.TextSoft, Margin = new Padding(0, 10, 0, 4) };
+        var delayHead = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, Height = 26, Margin = Padding.Empty };
+        delayHead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        delayHead.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var dl = QLabel("Gecikme");
+        dl.Margin = new Padding(0, 4, 0, 0);
+        delayHead.Controls.Add(dl, 0, 0);
+        delayHead.Controls.Add(_qDelayVal, 1, 0);
+        var segs = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 3, Height = 38, Margin = Padding.Empty };
+        for (int i = 0; i < 3; i++)
+        {
+            segs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+            int idx = i;
+            var b = _qSounds[i];
+            b.Dock = DockStyle.Fill;
+            b.Height = 36;
+            b.Radius = 9;
+            b.Margin = new Padding(i == 0 ? 0 : 3, 0, i == 2 ? 0 : 3, 0);
+            b.Click += (_, _) => _censorMode.SelectedIndex = idx;
+            segs.Controls.Add(b, i, 0);
+        }
+        var qHint = new Label { AutoSize = true, Font = Theme.Small, ForeColor = Theme.Faint, Margin = new Padding(0, 12, 0, 0), MaximumSize = new Size(320, 0),
+            Text = "Kaynak hemen değişir; diğerleri bir sonraki Başlat'ta etkinleşir." };
+        foreach (var c in new Control[] { Heading("Hızlı ayarlar"), delayHead, _qDelay, QLabel("Sansür sesi"), segs,
+                                          QLabel("Whisper modeli"), _qModel, QLabel("Görüntü kaynağı"), _qSource, qHint })
+        {
+            quick.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            if (c.Dock == DockStyle.Top) { c.Dock = DockStyle.Fill; }
+            quick.Controls.Add(c);
+        }
+        var quickCard = new Card();
+        quickCard.Controls.Add(quick);
+        WireQuickSettings();
+
+        var evCard = new Card();
+        var allLog = new LinkLabel { Text = "Tüm kayıt", AutoSize = true, Dock = DockStyle.Right, Font = Theme.Small, Padding = new Padding(0, 4, 0, 0) };
+        allLog.LinkClicked += (_, _) => ShowPage(PLog);
+        var evHead = new Panel { Dock = DockStyle.Top, Height = 38 };
+        evHead.Controls.Add(Heading("Son olaylar"));
+        evHead.Controls.Add(allLog);
+        evCard.Controls.Add(_events);
+        evCard.Controls.Add(evHead);
+
+        lower.Controls.Add(checkCard, 0, 0);
+        lower.Controls.Add(quickCard, 1, 0);
+        lower.Controls.Add(evCard, 2, 0);
+
+        grid.Controls.Add(stats, 0, 0);
+        grid.Controls.Add(lower, 0, 1);
+        var head = new Panel { Dock = DockStyle.Top, Height = 64 };
+        head.Controls.Add(new Label { Text = "Yayın durumu, hazırlık ve son sansürler", AutoSize = true, ForeColor = Theme.Muted, Location = new Point(0, 34) });
+        head.Controls.Add(new Label { Text = PHome, AutoSize = true, Font = Theme.H1, Location = new Point(-2, 0) });
+        page.Controls.Add(grid);
+        page.Controls.Add(head);
+        return page;
+    }
+
+    /// <summary>Ana sayfadaki hızlı ayarları asıl ayar denetimleriyle iki yönlü eşle.</summary>
+    private void WireQuickSettings()
+    {
+        _qDelay.Scroll += (_, _) => { if (!_syncing) _delay.Value = Clamp(_delay, _qDelay.Value * 100); };
+        _delay.ValueChanged += (_, _) =>
+        {
+            _syncing = true;
+            _qDelay.Value = Math.Clamp((int)Math.Round(_delay.Value / 100m), _qDelay.Minimum, _qDelay.Maximum);
+            _syncing = false;
+            _qDelayVal.Text = $"{_delay.Value:0} ms";
+            UpdateDashboard();
+        };
+        _censorMode.SelectedIndexChanged += (_, _) =>
+        {
+            for (int i = 0; i < _qSounds.Length; i++) _qSounds[i].Selected = i == _censorMode.SelectedIndex;
+        };
+        _qModel.Items.AddRange(AppConfig.WhisperModels.Select(WhisperModels.Label).Cast<object>().ToArray());
+        _qModel.SelectedIndexChanged += (_, _) => { if (!_syncing && _qModel.SelectedIndex >= 0) _wModel.SelectedIndex = _qModel.SelectedIndex; };
+        _wModel.SelectedIndexChanged += (_, _) => { _syncing = true; _qModel.SelectedIndex = _wModel.SelectedIndex; _syncing = false; };
+        _qSource.SelectedIndexChanged += (_, _) => { if (!_syncing && _qSource.SelectedIndex >= 0) _source.SelectedIndex = _qSource.SelectedIndex; };
+        _source.SelectedIndexChanged += (_, _) => SyncQuickSource();
+    }
+
+    /// <summary>Kaynak listesi yenilenince veya seçim değişince hızlı ayardaki kopyayı güncelle.</summary>
+    private void SyncQuickSource()
+    {
+        _syncing = true;
+        try
+        {
+            if (_qSource.Items.Count != _source.Items.Count ||
+                !_qSource.Items.Cast<object>().SequenceEqual(_source.Items.Cast<object>()))
+            {
+                _qSource.BeginUpdate();
+                _qSource.Items.Clear();
+                _qSource.Items.AddRange(_source.Items.Cast<object>().ToArray());
+                _qSource.EndUpdate();
+            }
+            _qSource.SelectedIndex = _source.SelectedIndex;
+        }
+        finally { _syncing = false; }
+        UpdateDashboard();
     }
 
     // ------------------------------------------------------------------ değerler
@@ -417,19 +705,19 @@ public sealed class MainForm : Form
             var key = HotkeyOf(c, action);
             if (key.Length > 0 && !HotkeyParser.TryParse(key, out _, out _))
             {
-                Warn("Ayarlar", $"Kısayol geçersiz ({label}): {key}", quiet);
+                Warn("Ayarlar", $"Kısayol geçersiz ({label}): {key}", quiet, PKeys);
                 return false;
             }
         }
         var dup = HotkeyMatcher.Duplicates(HotkeyActions.Select(a => HotkeyOf(c, a.Action)));
         if (dup.Count > 0)
         {
-            Warn("Ayarlar", $"Aynı kısayol birden çok işleve atanmış: {string.Join(", ", dup)}", quiet);
+            Warn("Ayarlar", $"Aynı kısayol birden çok işleve atanmış: {string.Join(", ", dup)}", quiet, PKeys);
             return false;
         }
         if (c.CensorMode == "sound" && !File.Exists(c.CensorSound))
         {
-            Warn("Ayarlar", "Sansür ses dosyası bulunamadı. Gözat… ile bir WAV dosyası seçin.", quiet, 2);
+            Warn("Ayarlar", "Sansür ses dosyası bulunamadı. Gözat… ile bir WAV dosyası seçin.", quiet, PCensor);
             return false;
         }
         if (_video?.WindowLocation is Point p) { c.VideoWindowX = p.X; c.VideoWindowY = p.Y; }
@@ -441,8 +729,8 @@ public sealed class MainForm : Form
         _muteBtn.Text = MuteText(_audio?.Muted == true);
         if (showStatus)
         {
-            _status.Text = _audio is null ? "Ayarlar kaydedildi" : "Kaydedildi. Etkin olması için Durdur → Başlat yapın.";
-            _status.ForeColor = Color.Gray;
+            if (_audio is null) _status.Set("Ayarlar kaydedildi", StatusPill.State.Idle);
+            else Log("Ayarlar kaydedildi. Etkin olması için Durdur → Başlat yapın.");
         }
         return true;
     }
@@ -468,6 +756,8 @@ public sealed class MainForm : Form
         Fill(_out, spks, _cfg.OutputDevice, cable);
         bool hasCable = spks.Any(s => s.Contains("cable", StringComparison.OrdinalIgnoreCase));
         _cableWarn.Visible = _cableLink.Visible = !hasCable;
+        _hasCable = hasCable;
+        UpdateDashboard();
         if (!hasCable) Log("UYARI: VB-Audio Virtual Cable bulunamadı. Genel sekmesindeki bağlantıdan kurun.");
     }
 
@@ -551,6 +841,7 @@ public sealed class MainForm : Form
         }
         _source.SelectedIndex = idx;
         UpdateMonitorWarning();
+        SyncQuickSource();
     }
 
     private void UpdateMonitorWarning()
@@ -588,7 +879,12 @@ public sealed class MainForm : Form
         if (_audio is not null) _wordsInfo.Text += " — etkin olması için Durdur → Başlat yapın.";
     }
 
-    private void CountWords() => _wordsInfo.Text = $"{new WordList(_words.Lines).Count} kayıt";
+    private void CountWords()
+    {
+        _wordCount = new WordList(_words.Lines).Count;
+        _wordsInfo.Text = $"{_wordCount} kayıt";
+        if (_page == PHome) UpdateDashboard();
+    }
 
     private void CheckWords()
     {
@@ -623,8 +919,9 @@ public sealed class MainForm : Form
         _grammar.Enabled = !whisper;
         bool ready = WhisperModels.IsDownloaded(_base, SelectedWhisperModel);
         _wModelLbl.Text = ready ? "Whisper modeli: hazır ✓" : "Whisper modeli: indirilmedi";
-        _wModelLbl.ForeColor = ready ? Color.Green : Color.FromArgb(0xc0, 0x39, 0x2b);
+        _wModelLbl.ForeColor = ready ? Theme.Ok : Theme.Danger;
         _wModelBtn.Visible = whisper && !ready;
+        UpdateDashboard();
     }
 
     private async Task DownloadWhisperModel()
@@ -660,8 +957,9 @@ public sealed class MainForm : Form
     private void UpdateModelState()
     {
         _modelLbl.Text = ModelReady ? "Vosk Türkçe modeli: hazır ✓" : "Vosk Türkçe modeli: indirilmedi (yalnızca Vosk motoru için)";
-        _modelLbl.ForeColor = ModelReady ? Color.Green : Color.FromArgb(0xc0, 0x39, 0x2b);
+        _modelLbl.ForeColor = ModelReady ? Theme.Ok : Theme.Danger;
         _modelBtn.Visible = !ModelReady;
+        UpdateDashboard();
     }
 
     private async Task DownloadModel()
@@ -687,7 +985,7 @@ public sealed class MainForm : Form
     /// Uyarı: normalde pencere + mesaj kutusu; <paramref name="quiet"/> ise (kısayolla, oyun açıkken)
     /// yalnız kayıt ve tepsi balonu — oyundan odak çalınmasın.
     /// </summary>
-    private void Warn(string title, string msg, bool quiet, int? tab = null)
+    private void Warn(string title, string msg, bool quiet, string? page = null)
     {
         if (quiet)
         {
@@ -696,7 +994,7 @@ public sealed class MainForm : Form
             return;
         }
         ShowNormal();
-        if (tab is int t) _tabs.SelectedIndex = t;
+        if (page is not null) ShowPage(page);
         MessageBox.Show(this, msg, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
@@ -707,26 +1005,28 @@ public sealed class MainForm : Form
         if (_audio is not null || _video is not null || _starting) return;
         if (SelectedEngine == "whisper" && !WhisperModels.IsDownloaded(_base, SelectedWhisperModel))
         {
-            Warn("Model yok", "Önce Sansür sekmesinden Whisper modelini indirin.", quiet, 2);
+            Warn("Model yok", "Önce Sansür sayfasından Whisper modelini indirin.", quiet, PCensor);
             return;
         }
         if (SelectedEngine == "vosk" && !ModelReady)
         {
-            Warn("Model yok", "Önce Genel sekmesinden Vosk konuşma modelini indirin.", quiet, _tabs.TabPages.Count - 1);
+            Warn("Model yok", "Önce Ayarlar sayfasından Vosk konuşma modelini indirin.", quiet, PSettings);
             return;
         }
         if (!SaveSettings(showStatus: false, quiet)) return;
         if (string.IsNullOrEmpty(_cfg.CaptureTarget))
         {
-            Warn("Kaynak yok", "Görüntü sekmesinden oyun penceresini seçin.", quiet, 1);
+            Warn("Kaynak yok", "Görüntü sayfasından oyun penceresini seçin.", quiet, PVideo);
             return;
         }
         SaveWords();
         _starting = true;
         _startBtn.Enabled = false;
-        _status.Text = "Başlatılıyor...";
-        _status.ForeColor = Color.Gray;
-        _tabs.SelectedTab = _logTab;
+        _status.Set("Başlatılıyor…", StatusPill.State.Busy);
+        _asrMs = _asrRecMs = null;
+        _lastBeeps = 0;
+        _lastBeepAt = null;
+        if (!quiet) ShowPage(PHome);
         var cfg = _cfg.Clone();
 
         Task.Run(() =>
@@ -790,11 +1090,12 @@ public sealed class MainForm : Form
         _starting = false;
         audio.Stopped += () => TryUi(StopAll);
         video.Failed += _ => TryUi(StopAll);
-        _startBtn.Text = "■ Durdur";
+        _startBtn.Text = StopText;
         _startBtn.Enabled = _muteBtn.Enabled = _testBtn.Enabled = _hideBtn.Enabled = true;
         _hideBtn.Text = video.WindowHidden ? "Görüntüyü göster" : "Görüntüyü gizle";
-        _status.Text = $"YAYINDA — gecikme {cfg.DelayMs} ms";
-        _status.ForeColor = Color.Green;
+        SetLiveStatus(muted: false);
+        _startBtn.Kind = RoundButton.Style.Neutral;
+        UpdateDashboard();
         _tray.Text = "Jour Censored — YAYINDA";
         Log("Çalışıyor. Live Studio'da Pencere yakalama → \"" + DelayedVideo.WindowTitle + "\" seçili olmalı.");
     }
@@ -813,22 +1114,22 @@ public sealed class MainForm : Form
         v?.Dispose(); // pencere: arayüz iş parçacığında
         // Ses + Whisper kapatma (yerel kod bitene kadar 5 sn'ye kadar sürebilir) arayüzü dondurmasın;
         // sonraki Başlat bunun bitmesini bekler (iki model aynı anda yüklenmesin).
-        if (a is not null) _stopTask = Task.Run(a.Dispose);
+        if (a is not null) { _lastBeeps = a.Beeps; _stopTask = Task.Run(a.Dispose); }
         OnStopped();
     }
 
     private void OnStopped()
     {
         _starting = false;
-        _level.Value = 0;
-        _startBtn.Text = "▶ Başlat";
+        _statMic.Value = 0;
+        _startBtn.Text = StartText;
         _startBtn.Enabled = true;
         _muteBtn.Enabled = _testBtn.Enabled = _hideBtn.Enabled = false;
         _muteBtn.Text = MuteText(false);
-        _muteBtn.BackColor = SystemColors.Control;
-        _status.Text = "Durdu";
-        _status.ForeColor = Color.Gray;
-        _fpsLbl.Text = "";
+        _muteBtn.Kind = RoundButton.Style.Secondary;
+        _startBtn.Kind = RoundButton.Style.Primary;
+        _status.Set("Durdu", StatusPill.State.Idle);
+        UpdateDashboard();
         _tray.Text = "Jour Censored";
     }
 
@@ -837,14 +1138,19 @@ public sealed class MainForm : Form
         if (_audio is null) return;
         bool muted = _audio.ToggleMute();
         _muteBtn.Text = MuteText(muted);
-        _muteBtn.BackColor = muted ? Color.FromArgb(0xf5, 0xb7, 0xb1) : SystemColors.Control;
-        _status.Text = muted ? "SUSTURULDU" : $"YAYINDA — gecikme {_cfg.DelayMs} ms";
-        _status.ForeColor = muted ? Color.FromArgb(0xc0, 0x39, 0x2b) : Color.Green;
+        _muteBtn.Kind = muted ? RoundButton.Style.Alert : RoundButton.Style.Secondary;
+        SetLiveStatus(muted);
         if (!Visible) _tray.ShowBalloonTip(1500, "Jour Censored", muted ? "Mikrofon susturuldu" : "Mikrofon açıldı", ToolTipIcon.Info);
     }
 
     private string MuteText(bool muted) =>
-        (muted ? "🔊 Aç" : "🔇 Sustur") + (string.IsNullOrEmpty(_cfg.PanicHotkey) ? "" : $" ({_cfg.PanicHotkey})");
+        (muted ? "Mikrofonu aç" : "Sustur") + (string.IsNullOrEmpty(_cfg.PanicHotkey) ? "" : $"  {DisplayKey(_cfg.PanicHotkey)}");
+
+    private void SetLiveStatus(bool muted)
+    {
+        if (muted) _status.Set("SUSTURULDU · mikrofon yayına gitmiyor", StatusPill.State.Muted);
+        else _status.Set($"YAYINDA · {_cfg.DelayMs / 1000.0:0.0} sn gecikme", StatusPill.State.Live);
+    }
 
     private void CaptureHotkey(TextBox box)
     {
@@ -897,6 +1203,7 @@ public sealed class MainForm : Form
         if (_video is null) return;
         bool hidden = _video.ToggleWindowHidden();
         _hideBtn.Text = hidden ? "Görüntüyü göster" : "Görüntüyü gizle";
+        UpdateDashboard();
         _cfg.VideoWindowHidden = hidden;
         try { _cfg.Save(_cfgPath); } catch { }
     }
@@ -904,26 +1211,121 @@ public sealed class MainForm : Form
     // ------------------------------------------------------------------ kayıt
     public void Log(string msg) => _logQ.Enqueue(msg); // her iş parçacığından güvenli
 
+    private static readonly System.Text.RegularExpressions.Regex AsrSpeed =
+        new(@"pencere başına (\d+) ms.*gecikme: (\d+) ms", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     private void Poll()
     {
+        bool any = false;
         while (_logQ.TryDequeue(out var msg))
         {
-            var color = msg.StartsWith("[BİP]") ? Color.FromArgb(0xc0, 0x39, 0x2b)
-                : msg.StartsWith("UYARI") || msg.StartsWith("HATA") ? Color.FromArgb(0xd3, 0x54, 0x00)
-                : _log.ForeColor;
+            any = true;
+            var time = DateTime.Now.ToString("HH:mm:ss");
+            bool beep = msg.StartsWith("[BİP]"), warn = msg.StartsWith("UYARI") || msg.StartsWith("HATA") || msg.StartsWith("!!");
+            var color = beep ? Theme.BeepText : warn ? Theme.Warn : Theme.Text;
             _log.SelectionStart = _log.TextLength;
             _log.SelectionLength = 0;
             _log.SelectionColor = color;
-            _log.AppendText($"{DateTime.Now:HH:mm:ss}  {msg}\n");
-            _log.ScrollToCaret();
-            if (_log.Lines.Length > 2000) { _log.Select(0, _log.GetFirstCharIndexFromLine(500)); _log.SelectedText = ""; }
+            _log.AppendText($"{time}  {msg}\n");
+            if (beep) _lastBeepAt = DateTime.Now;
+            if (AsrSpeed.Match(msg) is { Success: true } m)
+            {
+                _asrMs = int.Parse(m.Groups[1].Value);
+                _asrRecMs = int.Parse(m.Groups[2].Value);
+            }
+            // Ana sayfada yalnız önemli olaylar: ayrıntılı tanı ve "Duyulan" satırları Kayıt'ta kalır.
+            if (!msg.StartsWith(' ') && !msg.StartsWith("Duyulan"))
+                _events.Add(time, msg, beep ? Theme.BeepText : warn ? Theme.Warn : Theme.TextSoft);
         }
-        if (_audio is { } a)
+        if (any)
         {
-            _level.Value = (int)Math.Min(100, a.MicLevel * 200);
-            _beepLbl.Text = $"Bip: {a.Beeps}";
+            // Satır sayısı: Lines dizisi kurmadan (her mesajda bütün metni kopyalardı).
+            if (_log.GetLineFromCharIndex(_log.TextLength) > 2000)
+            {
+                _log.Select(0, _log.GetFirstCharIndexFromLine(500));
+                _log.SelectedText = "";
+            }
+            _log.SelectionStart = _log.TextLength;
+            _log.ScrollToCaret();
         }
-        if (_video is { } v) _fpsLbl.Text = $"Görüntü: {v.CapturedFps:0} fps";
+        if (_page == PHome && Visible && WindowState != FormWindowState.Minimized) UpdateLiveStats();
+    }
+
+    private static void SetText(Control c, string text) { if (c.Text != text) c.Text = text; }
+    private static void SetColor(Control c, Color color) { if (c.ForeColor != color) c.ForeColor = color; }
+
+    /// <summary>Ana sayfadaki canlı kartlar (100 ms'de bir; yalnız Ana Sayfa görünürken).</summary>
+    private void UpdateLiveStats()
+    {
+        var a = _audio;
+        var v = _video;
+        _statMic.Value = a is null ? 0 : a.MicLevel * 2;
+        SetText(_statMicSub, a is null ? "Durdu" : a.Muted ? "Susturuldu — yayına gitmiyor" : $"Çıkış: {_cfg.OutputDevice}");
+        SetColor(_statMicSub, a?.Muted == true ? Theme.Warn : Theme.Muted);
+        SetText(_statBeeps, (a?.Beeps ?? _lastBeeps).ToString());
+        SetText(_statBeepSub, _lastBeepAt is DateTime t ? $"son: {Ago(DateTime.Now - t)}" : "henüz yok");
+        SetText(_statFps, v is null ? "—" : $"{v.CapturedFps:0} fps");
+        SetText(_statFpsSub, $"{(_res.SelectedIndex == 1 ? "720p" : _res.SelectedIndex == 2 ? "kaynak boyutu" : "1080p")} · {_delay.Value / 1000m:0.0} sn gecikme");
+        if (_asrMs is int ms && _asrRecMs is int rec)
+        {
+            SetText(_statAsr, $"{ms} ms");
+            bool enough = _cfg.DelayMs >= rec;
+            SetText(_statAsrSub, enough ? $"Gecikme yeterli (öneri ≥ {rec} ms)" : $"Gecikmeyi en az {rec} ms yapın");
+            SetColor(_statAsrSub, enough ? Theme.Ok : Theme.Warn);
+        }
+        else
+        {
+            SetText(_statAsr, "—");
+            SetText(_statAsrSub, a is null ? "Başlatınca ölçülür" : SelectedEngine == "vosk" ? "Vosk" : "ölçülüyor…");
+            SetColor(_statAsrSub, Theme.Muted);
+        }
+    }
+
+    private static string Ago(TimeSpan d) =>
+        d.TotalSeconds < 60 ? $"{Math.Max(0, (int)d.TotalSeconds)} sn önce" : d.TotalMinutes < 60 ? $"{(int)d.TotalMinutes} dk önce" : $"{(int)d.TotalHours} sa önce";
+
+    /// <summary>Hazırlık listesi ve canlı kartlar.</summary>
+    private void UpdateDashboard()
+    {
+        var items = new List<ChecklistView.Item>();
+        var outDev = _out.SelectedItem as string ?? "";
+        bool cableOut = outDev.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase);
+        items.Add(!_hasCable
+            ? new(false, "VB-Cable kurulu değil", "vb-audio.com/Cable — kurup yeniden başlatın", PSettings)
+            : cableOut ? new(true, "VB-Cable hazır", "Çıkış: CABLE Input", PAudio)
+                       : new(false, "Çıkış CABLE Input değil", "Ses sayfasında Çıkış'ı CABLE Input yapın", PAudio));
+
+        if (SelectedEngine == "whisper")
+        {
+            bool ready = WhisperModels.IsDownloaded(_base, SelectedWhisperModel);
+            var label = WhisperModels.Label(SelectedWhisperModel);
+            items.Add(ready
+                ? new(true, "Whisper hazır", label + (_wGpu.Checked ? " · ekran kartı" : " · işlemci"), PCensor)
+                : new(false, "Whisper modeli indirilmedi", "Sansür sayfasında modeli indirin", PCensor));
+        }
+        else
+        {
+            items.Add(ModelReady ? new(true, "Vosk hazır", "Hafif motor; küfürlerin çoğunu bilmez", PCensor)
+                                 : new(false, "Vosk modeli indirilmedi", "Ayarlar sayfasında indirin", PSettings));
+        }
+
+        var src = _source.SelectedIndex >= 0 ? _sourceValues[_source.SelectedIndex] : "";
+        items.Add(src.Length == 0
+            ? new(false, "Görüntü kaynağı seçilmedi", "Görüntü sayfasında oyunu seçin", PVideo)
+            : new(true, "Görüntü kaynağı", _source.SelectedItem as string ?? src, PVideo));
+
+        items.Add(_wordCount > 0
+            ? new(true, "Yasaklı kelimeler", $"{_wordCount} kayıt", PWords)
+            : new(false, "Yasaklı kelime listesi boş", "Hazır Türkçe listeyi ekleyin", PWords));
+
+        bool screen = src.StartsWith("monitor:", StringComparison.Ordinal) || src.StartsWith("game:", StringComparison.Ordinal);
+        bool hidden = _video?.WindowHidden ?? _cfg.VideoWindowHidden;
+        items.Add(!screen
+            ? new(true, "Yayın Görüntüsü penceresi", "Live Studio: Pencere yakalama", PVideo)
+            : hidden ? new(true, "Yayın Görüntüsü gizli", "Ekran yakalamada doğru ayar", PVideo)
+                     : new(false, "Yayın Görüntüsü gizli değil", "Gizleyin (yoksa sonsuz ayna)", PVideo));
+        _checklist.SetItems(items);
+        UpdateLiveStats();
     }
 
     // ------------------------------------------------------------------ tepsi
@@ -966,6 +1368,12 @@ public sealed class MainForm : Form
             if (!IsHandleCreated) CreateHandle();
         }
         base.SetVisibleCore(value);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Theme.DarkTitleBar(Handle);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

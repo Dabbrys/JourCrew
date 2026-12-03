@@ -51,6 +51,15 @@ jobs:
           $p = Start-Process dist\JourCensored.exe -PassThru
           Start-Sleep -Seconds 15
           if ($p.HasExited) { Write-Error "Exe acilir acilmaz kapandi (kod $($p.ExitCode))"; exit 1 }
+          # Arayuzun ekran goruntusu (artifact: ui-screenshot) — gorsel kontrol icin.
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\ui.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          } catch { Write-Host "Ekran goruntusu alinamadi: $_" }
           Stop-Process -Id $p.Id -Force
           Write-Host "Exe 15 sn boyunca acik kaldi."
 
@@ -62,6 +71,13 @@ jobs:
           Remove-Item dist\config.json, dist\yasakli_kelimeler.txt -ErrorAction SilentlyContinue
           Compress-Archive -Path dist\* -DestinationPath JourCensored.zip
           Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshot
+          path: ui.png
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
