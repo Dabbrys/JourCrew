@@ -136,6 +136,11 @@ public sealed class MainForm : Form
     // Genel
     private readonly CheckBox _winStart = new() { Text = "Windows açılınca çalıştır (sistem tepsisinde)", AutoSize = true };
     private readonly CheckBox _autoStart = new() { Text = "Program açılınca sansürü otomatik başlat", AutoSize = true };
+    private readonly CheckBox _checkUpdates = new() { Text = "Açılışta yeni sürümü denetle (GitHub)", AutoSize = true };
+    private readonly Panel _updateBar = new() { Dock = DockStyle.Top, Height = 58, Visible = false, Padding = new Padding(0, 0, 14, 12) };
+    private readonly Label _updateText = new() { AutoSize = true, Font = Theme.Strong, ForeColor = Theme.Text, Location = new Point(16, 13) };
+    private readonly RoundButton _updateBtn = new(RoundButton.Style.Primary) { Text = "Güncelle", Size = new Size(120, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+    private UpdateCheck.Release? _release;
     private readonly CheckBox _toTray = new() { Text = "Pencere kapatılınca sistem tepsisinde çalışmaya devam et", AutoSize = true };
     private readonly Label _modelLbl = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
     private readonly Button _modelBtn = new() { Text = "Modeli indir (~35 MB)", AutoSize = true };
@@ -207,6 +212,7 @@ public sealed class MainForm : Form
         // Atama beklerken oyuna geçilirse ilk oyun tuşu kısayol olarak kaydedilmesin.
         Deactivate += (_, _) => _poller?.CancelCapture();
         _timer.Start();
+        if (_cfg.CheckUpdates) _ = CheckUpdateLater();
         _ = Handle; // gizli açılışta da BeginInvoke çalışsın
         if (_cfg.AutoStart) BeginInvoke(StartAll);
     }
@@ -532,6 +538,7 @@ public sealed class MainForm : Form
         Row(gen, "", _winStart);
         Row(gen, "", _autoStart);
         Row(gen, "", _toTray);
+        Row(gen, "", _checkUpdates);
         Section(gen, "Vosk (eski, hafif motor)");
         Row(gen, "Konuşma modeli", Flow(_modelLbl, _modelBtn, _modelBar));
         Row(gen, "", _cableWarn);
@@ -636,7 +643,15 @@ public sealed class MainForm : Form
         var head = new Panel { Dock = DockStyle.Top, Height = 64 };
         head.Controls.Add(new Label { Text = "Yayın durumu, hazırlık ve son sansürler", AutoSize = true, ForeColor = Theme.Muted, Location = new Point(0, 34) });
         head.Controls.Add(new Label { Text = PHome, AutoSize = true, Font = Theme.H1, Location = new Point(-2, 0) });
+        // Yeni sürüm şeridi (başlığın altında; yalnız güncelleme varsa görünür).
+        var bar = new Card { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(0) };
+        bar.Controls.Add(_updateText);
+        bar.Controls.Add(_updateBtn);
+        bar.Resize += (_, _) => _updateBtn.Location = new Point(bar.ClientSize.Width - _updateBtn.Width - 12, (bar.ClientSize.Height - _updateBtn.Height) / 2);
+        _updateBar.Controls.Add(bar);
+        _updateBtn.Click += async (_, _) => await InstallUpdate();
         page.Controls.Add(grid);
+        page.Controls.Add(_updateBar);
         page.Controls.Add(head);
         return page;
     }
@@ -715,6 +730,7 @@ public sealed class MainForm : Form
         }
         _autoStart.Checked = _cfg.AutoStart;
         _toTray.Checked = _cfg.CloseToTray;
+        _checkUpdates.Checked = _cfg.CheckUpdates;
         try { _winStart.Checked = AutoStart.IsEnabled(); } catch { _winStart.Enabled = false; }
     }
 
@@ -747,6 +763,7 @@ public sealed class MainForm : Form
         foreach (var (action, _) in HotkeyActions) SetHotkey(c, action, (_hkBoxes[action].Tag as string ?? "").Trim());
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;
+        c.CheckUpdates = _checkUpdates.Checked;
         c.Clamp();
         return c;
     }
@@ -1396,6 +1413,45 @@ public sealed class MainForm : Form
                      : new(false, "Yayın Görüntüsü gizli değil", "Gizleyin (yoksa sonsuz ayna)", PVideo));
         _checklist.SetItems(items);
         UpdateLiveStats();
+    }
+
+    // ------------------------------------------------------------------ güncelleme
+    private async Task CheckUpdateLater()
+    {
+        await Task.Delay(5000); // açılışı yavaşlatmasın
+        var r = await Updater.CheckAsync();
+        if (r is null || _exiting || IsDisposed) return;
+        _release = r;
+        _updateText.Text = $"Yeni sürüm hazır: {r.Tag.TrimStart('v')} (şu an {Updater.Current.ToString(3)}). Ayarlarınız ve kelime listeleriniz korunur.";
+        _updateBar.Visible = true;
+        Log($"Yeni sürüm var: {r.Tag}. Ana Sayfa'dan Güncelle'ye basın.");
+    }
+
+    private async Task InstallUpdate()
+    {
+        if (_release is not { } r) return;
+        if (_audio is not null || _video is not null || _starting)
+        {
+            Warn("Güncelleme", "Güncellemek için önce sansürü durdurun (Durdur).", quiet: false);
+            return;
+        }
+        SaveSettings(showStatus: false, quiet: true);
+        SaveWords();
+        _updateBtn.Enabled = _startBtn.Enabled = false;
+        try
+        {
+            await Updater.InstallAsync(r, new Progress<double>(p => _updateText.Text = $"İndiriliyor… %{p * 100:0}"), CancellationToken.None);
+            _updateText.Text = "Kuruluyor; program kapanıp yeniden açılacak…";
+            await Task.Delay(300);
+            ExitApp();
+        }
+        catch (Exception e)
+        {
+            _updateBtn.Enabled = _startBtn.Enabled = true;
+            _updateText.Text = "Güncelleme indirilemedi.";
+            MessageBox.Show(this, $"{e.Message}\n\nİnternet bağlantınızı kontrol edip tekrar deneyin ya da GitHub'dan elle indirin.",
+                            "Güncelleme", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     // ------------------------------------------------------------------ tepsi

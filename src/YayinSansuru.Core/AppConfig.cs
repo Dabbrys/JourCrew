@@ -86,6 +86,8 @@ public sealed class AppConfig
     [JsonPropertyName("auto_start")] public bool AutoStart { get; set; }
     /// <summary>Pencere kapatılınca sistem tepsisinde çalış.</summary>
     [JsonPropertyName("close_to_tray")] public bool CloseToTray { get; set; } = true;
+    /// <summary>Açılışta GitHub'da yeni sürüm var mı diye bak.</summary>
+    [JsonPropertyName("check_updates")] public bool CheckUpdates { get; set; } = true;
 
     public const int MinFps = 15, MaxFps = 60, MaxOffsetMs = 300, MaxDelayMs = 15000;
 
