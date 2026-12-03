@@ -9,6 +9,11 @@ static class Program
     {
         if (args.Length == 3 && args[0] == "--whisper-selftest")
             return SelfTest.RunWhisper(args[1], args[2]);
+        // Whisper'ın ayrı işlemi (ana program kendini bu bağımsızla başlatır); tek kopya denetiminden önce.
+        if (args.Length > 0 && args[0] == YayinSansuru.Audio.WhisperWorker.Arg)
+            return YayinSansuru.Audio.WhisperWorker.Run(args);
+        if (args.Length == 3 && args[0] == "--whisper-remote-selftest")
+            return SelfTest.RunRemoteWhisper(args[1], args[2]);
         if (args.Length == 1 && args[0] == "--shader-selftest")
             return SelfTest.RunShader();
 

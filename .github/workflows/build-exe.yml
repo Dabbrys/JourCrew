@@ -50,6 +50,15 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "Whisper self-test basarisiz (kod $($p.ExitCode))"; exit 1 }
           Remove-Item dist\selftest.txt
 
+      # Whisper ayrı işlemde: ses borudan gider, işlem öldürülünce yeniden başlar ve tanımaya devam eder.
+      - name: Whisper ayrı işlemde çalışıyor ve çökünce yeniden başlıyor mu?
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\JourCensored.exe -ArgumentList "--whisper-remote-selftest","$PWD\ggml-base-q5_1.bin","$PWD\tests\data\tr-ornek.wav" -Wait -PassThru
+          Get-Content dist\selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "Ayri islem Whisper testi basarisiz (kod $($p.ExitCode))"; exit 1 }
+          Remove-Item dist\selftest.txt
+
       - name: Exe başlıyor mu?
         shell: pwsh
         run: |
