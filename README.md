@@ -29,7 +29,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
 
 1. GitHub'da **Releases** bölümünden `JourCensored.zip`'i (ya da **Actions → Windows exe** → en son başarılı çalışma → **Artifacts → JourCensored**) indirin. Zip'in **tamamını** kendi oluşturacağınız bir klasöre açın, ör. `C:\JourCensored`. `runtimes` klasörü exe'nin yanında kalmalı (Whisper onu kullanır).
 2. `JourCensored.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
-3. **Sansür** sekmesi:
+3. **Sansür** sayfası (sol menü):
    - **Tanıma motoru**: Whisper.
    - **Whisper modeli** (küçükten büyüğe: hız azalır, isabet artar):
      - En hızlı (~31 MB), Hızlı (~57 MB): ekran kartı yoksa.
@@ -39,12 +39,12 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
      Ekran kartında Whisper ayrıca tam bağlam, 4 sn pencere ve beam search kullanır (daha isabetli).
    - **Ekran kartını kullan** açık.
    - **Whisper modelini indir** (bir kez).
-4. **Ses** sekmesi:
+4. **Ses** sayfası:
    - **Mikrofon**: kendi mikrofonunuz.
    - **Oyun sesi**: oyunu duyduğunuz kulaklık/hoparlör.
    - **Çıkış**: **CABLE Input**.
-   - **Gecikme**: Whisper ile **2000 ms** ile başlayın (ekran kartı yoksa 3000). Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi **Kayıt** sekmesine yazar; daha azsa uyarır.
-5. **Görüntü** sekmesi:
+   - **Gecikme**: Whisper ile **2000 ms** ile başlayın (ekran kartı yoksa 3000). Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi **Ana Sayfa**'daki **Tanıma hızı** kartında gösterir; daha azsa uyarır.
+5. **Görüntü** sayfası:
    - **Kaynak**:
      - **Pencere: …** — oyun penceresi (kenarlıksız pencere modunda en iyisi).
      - **Oyun yakalama (tam ekran oyunlar dahil) — Ekran N** — monitörün tamamı; tam ekran oyunları da yakalar. Oyuna kod enjekte etmez (hile korumalı oyunlarda ban riski yok). Fare imleci görünmez. Yayın Görüntüsü'nü **gizleyin** (aşağıda) ya da başka monitöre koyun.
@@ -52,19 +52,19 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
      Listede yoksa **Yenile**. Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi kadar sonra yayına geçer.
    - **FPS**: 15–60 arası. Yayın için 30 genelde yeterli; 60 daha akıcı ama iki kat ekran kartı belleği ister. Tahmini bellek altında yazar.
    - **Çözünürlük**: 1080p (önerilen), 720p veya kaynak boyutu.
-6. **Yasaklı Kelimeler** sekmesi: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyip **Kaydet**:
+6. **Yasaklı Kelimeler** sayfası: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyip **Kaydet**:
    ```
    kelime      <- yalnızca bu kelime
    kelime*     <- bu kökle başlayan her şey (kelimeler, kelimeyi, kelimeci...)
    ```
    Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. Masum kelimelerle başlayan köklere dikkat: `göt*` "götür"ü, `am*` "ama"yı da yakalar; hazır liste bu yüzden onları tek tek yazar.
-7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. Algılanan kelimeler **Kayıt** sekmesinde kırmızı `[BİP]` satırları olarak görünür.
+7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. **Ana Sayfa** canlı durumu (mikrofon, bip sayısı, fps, tanıma hızı), **Hazırlık** listesini (eksik bir şey varsa tıklayınca ilgili sayfa açılır) ve **Son olaylar**ı gösterir. Algılanan kelimeler kırmızı `[BİP]` satırları olarak görünür; tüm ayrıntı **Kayıt** sayfasındadır.
 
 Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner.
 
 ### Vosk (eski, hafif motor)
 
-**Sansür → Tanıma motoru → Vosk** seçilebilir (**Genel → Modeli indir**, ~35 MB). Çok hafiftir ama Türkçe modelinin sözlüğünde yaygın küfürlerin çoğu (orospu, piç, amına, sikerim, yarrak, ibne...) **yoktur**; bunları duysa da tanıyamaz. Yalnızca Whisper'ı kaldıramayan bilgisayarlar için.
+**Sansür → Tanıma motoru → Vosk** seçilebilir (**Ayarlar → Modeli indir**, ~35 MB). Çok hafiftir ama Türkçe modelinin sözlüğünde yaygın küfürlerin çoğu (orospu, piç, amına, sikerim, yarrak, ibne...) **yoktur**; bunları duysa da tanıyamaz. Yalnızca Whisper'ı kaldıramayan bilgisayarlar için.
 
 ### Oyun ayarı
 
@@ -89,14 +89,14 @@ Pencere ekrana sığacak boyutta açılır. Live Studio pencereyi göründüğü
 
 ## Yayın sırasında
 
-- **Kısayollar** (**Genel** sekmesi → **Ata**'ya basıp tuşa basın; Ctrl/Alt/Shift kombinasyonları, **fare yan tuşları (Mouse4/Mouse5)** ve Ş/Ğ/Ü/Ö/Ç/İ gibi tuşlar olabilir). Oyun açıkken de çalışır, tuşu oyundan almaz; Shift/Ctrl basılıyken (koşarken/eğilirken) de çalışır, Win tuşu basılıyken çalışmaz. Tek harf/rakam atarsanız yazı yazarken de tetiklenir (program uyarır):
+- **Kısayollar** (**Kısayollar** sayfası → **Ata**'ya basıp tuşa basın; Ctrl/Alt/Shift kombinasyonları, **fare yan tuşları (Mouse4/Mouse5)** ve Ş/Ğ/Ü/Ö/Ç/İ gibi tuşlar olabilir). Oyun açıkken de çalışır, tuşu oyundan almaz; Shift/Ctrl basılıyken (koşarken/eğilirken) de çalışır, Win tuşu basılıyken çalışmaz. Tek harf/rakam atarsanız yazı yazarken de tetiklenir (program uyarır):
   - **Mikrofonu sustur / aç** (varsayılan F9): ses gecikmeyle gittiği için, ağzınızdan bir şey kaçtıktan sonra gecikme süresi içinde basarsanız o da yayına çıkmaz.
   - **Basılı tutunca sustur**: tuş basılıyken söyledikleriniz yayına çıkmaz.
   - **Basılı tutunca bip**: tuş basılıyken söyledikleriniz bip'lenir (elle sansür).
   - **Başlat / Durdur**, **Test bip**, **Yayın Görüntüsü gizle / göster**.
 - **Test bip**: o an söylediğinizi sansürler; 1,5 sn sonra yayında bip duyulmalıdır. Zinciri yayından önce denemek için kullanın.
-- **Sansür sesi** (**Sansür** sekmesi): bip, sessizlik veya kendi WAV dosyanız.
-- Pencereyi kapatınca program **sistem tepsisinde** çalışmaya devam eder (Genel sekmesinden kapatılabilir). **Windows açılınca çalıştır** ve **açılınca sansürü otomatik başlat** seçenekleri de oradadır.
+- **Sansür sesi** (**Sansür** sayfası): bip, sessizlik veya kendi WAV dosyanız.
+- Pencereyi kapatınca program **sistem tepsisinde** çalışmaya devam eder (**Ayarlar** sayfasından kapatılabilir). **Windows açılınca çalıştır** ve **açılınca sansürü otomatik başlat** seçenekleri de oradadır.
 
 ## Senkron testi
 
@@ -112,7 +112,7 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 - **Kelime yakalanmıyor**: **Sansür → Duyulan konuşmayı Kayıt'a yaz**'ı açıp Başlat'a basın. Kayıt'ta `Duyulan: ...` satırları Whisper'ın ne duyduğunu gösterir (listede olanlar `[köşeli]`). Kelime farklı yazılıyorsa o yazılışı ya da kökünü (`*` ile) listeye ekleyin. Net ve normal hızda konuşmak isabeti artırır.
 - **Whisper ekran kartında başlamıyor** (Kayıt'ta "işlemcide çalışıyor" uyarısı): Altındaki `tanı:` satırları nedenini gösterir (`devices = 1`: ekran kartı bulunamadı; `Couldn't load dependency`: dosya yüklenemedi). Ekran kartı sürücüsünü güncelleyin. İşlemcide çalışırken **Hızlı** model ve 3000 ms gecikme kullanın.
 - **Yanlış yere bip**: Çok kısa kökler (`a*` gibi) kullanmayın. Vosk'ta "Yalnızca listedeki kelimeleri ara" açıkken benzer sesli kelimeler yasaklı sanılabilir.
-- **Yayın Görüntüsü siyah**: Oyun penceresi kapandıysa **Görüntü** sekmesinde **Yenile**'ye basıp kaynağı yeniden seçin. Oyun tam ekran (exclusive) modundaysa kenarlıksız pencereye geçin.
+- **Yayın Görüntüsü siyah**: Oyun penceresi kapandıysa **Görüntü** sayfasında **Yenile**'ye basıp kaynağı yeniden seçin. Oyun tam ekran (exclusive) modundaysa kenarlıksız pencereye geçin.
 - **Live Studio Yayın Görüntüsü'nü siyah gösteriyor**: Pencere simge durumunda olabilir; geri açın. Sorun sürerse pencereyi ikinci monitöre ya da oyunun önüne alın.
 - **Oyun sesi yok**: **Oyun sesi** ayarını oyunu duyduğunuz cihaza getirin. Program o cihazda çalan **her sesi** (Discord, müzik vb.) yayına alır.
 - **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün; Whisper modelini **Hızlı** yapın.
