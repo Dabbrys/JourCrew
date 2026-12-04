@@ -93,6 +93,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     public double MonitorHz => _vsync.MonitorHz > 0 ? _vsync.MonitorHz : _displayHz;
     private volatile int _displayHz;
     private IntPtr _hwnd;
+    private long _vram; // ekran kartı belleği (bayt; bilinmiyorsa 0)
 
     /// <summary>Saniyede kaçan yenileme: monitör yeni kare bekledi ama çizim yetişmedi (ekran kartı meşgul).</summary>
     public double MissedPerSecond => _vsync.MissedPerSecond;
@@ -125,7 +126,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             (_device, _ctx) = D3D.CreateDevice();
             // Yakalama ve çizim iki ayrı iş parçacığında; Present de bağlamı kullanır.
             using (var mt = _device.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
-            long vram = DescribeAdapterAndRaisePriority();
+            long vram = _vram = DescribeAdapterAndRaisePriority();
             CreatePipeline();
 
             (_width, _height) = TargetSize(_cfg.VideoResolution, src.Width, src.Height);
@@ -284,6 +285,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             {
                 slots[i] = _device!.CreateTexture2D(desc);
                 rtvs[i] = _device.CreateRenderTargetView(slots[i]);
+                // Yayın sürerken yüzlerce dokuyu bir seferde ayırmak ekran kartını (özellikle AMD'de)
+                // anlık durduruyordu: küçük parçalar halinde, arada oyuna ve çizime nefes aldırarak.
+                if (_running && (i - old) % 8 == 7) Thread.Sleep(15);
             }
         }
         catch
@@ -312,8 +316,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                 return false;
             }
             _schedule.Grow(capacity); // dokular hazır olduktan sonra: yeni sıra numaraları hemen verilebilir
-            double mb = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, maxDelay) / 1048576.0;
-            _log($"Görüntü halkası {capacity} kareye büyütüldü (~{mb:0} MB ekran kartı belleği).");
+            long bytes = FrameSchedule.VramBytes(_width, _height, _cfg.Fps, maxDelay);
+            _log($"Görüntü halkası {capacity} kareye büyütüldü (~{bytes / 1048576} MB ekran kartı belleği).");
+            if (VideoBudget.CheckVram(bytes, _vram) is string warn) _log("UYARI: " + warn);
         }
         _cfg.DelayMs = delayMs;
         return true;
@@ -564,7 +569,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         {
             long freq = Stopwatch.Frequency;
             int fallbackMs = Math.Max(1, 1000 / _cfg.Fps);
-            var smooth = new Smoother(0.02);
+            // Saat kayması düzeltmesi (en fazla tolerans kadar) yumuşatılır; kullanıcının gecikme
+            // değişikliği ise sesle aynı anda, bir seferde uygulanır.
+            var smooth = new Smoother(0.02, snap: _cfg.DriftToleranceMs + 100);
             using var back = _swap!.GetBuffer<ID3D11Texture2D>(0);
             using var backRtv = _device!.CreateRenderTargetView(back);
             long fpsStart = Stopwatch.GetTimestamp();
