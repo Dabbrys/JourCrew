@@ -40,7 +40,7 @@ public sealed partial class MainForm
         var vocab = WordList.LoadModelVocab(_cfg.ModelPath);
         if (vocab is null)
         {
-            MessageBox.Show(this, "Önce Genel sekmesinden modeli indirin.", "Kontrol");
+            MessageBox.Show(this, "Önce Ayarlar sayfasındaki Vosk bölümünden modeli indirin.", "Kontrol");
             return;
         }
         var (words, missing) = WordList.FromFile(_cfg.WordsFile).Grammar(vocab);

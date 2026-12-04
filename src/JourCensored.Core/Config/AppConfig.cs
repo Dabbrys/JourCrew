@@ -90,6 +90,8 @@ public sealed class AppConfig
     [JsonPropertyName("close_to_tray")] public bool CloseToTray { get; set; } = true;
     /// <summary>Açılışta GitHub'da yeni sürüm var mı diye bak.</summary>
     [JsonPropertyName("check_updates")] public bool CheckUpdates { get; set; } = true;
+    /// <summary>"Ayarları kaydet"e basınca Ana Sayfa'ya dön.</summary>
+    [JsonPropertyName("home_after_save")] public bool HomeAfterSave { get; set; } = true;
 
     public const int MinFps = 15, MaxFps = 60, MaxOffsetMs = 300, MaxDelayMs = 15000;
 

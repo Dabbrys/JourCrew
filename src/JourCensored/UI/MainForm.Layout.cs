@@ -118,7 +118,11 @@ public sealed partial class MainForm
         // Sayfa açılınca ilk kutu seçili (mavi) görünmesin: odak menü düğmesinde kalsın.
         if (_nav.TryGetValue(name, out var navBtn)) ActiveControl = navBtn;
         if (name == PHome) UpdateDashboard();
+        // Kayıt'ta ayar yok; Yasaklı Kelimeler'in kendi Kaydet düğmesi var (iki "Kaydet" karışıyordu).
+        if (_saveBar is not null) _saveBar.Visible = name is not (PLog or PWords);
     }
+
+    private Control? _saveBar;
 
     private void BuildLayout()
     {
@@ -186,6 +190,9 @@ public sealed partial class MainForm
         Row(ses, "Oyun sesi", _game, Hint("oyunu duyduğunuz kulaklık/hoparlör"));
         Row(ses, "Çıkış", _out, Hint("CABLE Input olmalı"));
         Row(ses, "", refresh);
+        var cable = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = Padding.Empty };
+        cable.Controls.AddRange(new Control[] { _cableWarn, _cableLink });
+        Row(ses, "", cable);
         Section(ses, "Gecikme ve seviye");
         Row(ses, "Gecikme (ms)", _delay, Hint("kelimenin tanınması için ses ve görüntü bu kadar bekletilir"));
         Row(ses, "", _gameOn);
@@ -207,10 +214,11 @@ public sealed partial class MainForm
         Row(gor, "Görüntü ince ayarı (ms)", _offset, Hint("ses görüntüden önce geliyorsa azaltın, sonra geliyorsa artırın"));
         Row(gor, "", _cursor);
         Row(gor, "", _keepComp, Hint("Oyun ekranı kaplayınca Windows ekranı çizmeyi bırakır; görüntü yalnız fare oynayınca akar. " +
-                                     "Bu seçenek her monitörün köşesine görünmez 1 piksel koyup Windows'u çizmeye zorlar."));
+                                     "Bu seçenek yalnız yakalanan monitörün köşesine görünmez 1 piksel koyup Windows'u çizmeye zorlar."));
         Row(gor, "", _vram);
         Row(gor, "", Hint($"TikTok LIVE Studio: Kaynak ekle → Pencere yakalama → \"{DelayedVideo.WindowTitle}\".\n" +
-                          "Oyunu \"kenarlıksız pencere\" modunda çalıştırın; tam ekran (exclusive) oyunlar yakalanamayabilir."));
+                          "En akıcısı oyunu \"kenarlıksız pencere\" modunda çalıştırmak. Tam ekran oyun pencere olarak görüntü vermezse\n" +
+                          "oyunun monitörü otomatik yakalanır; oyundan çıkınca görüntü donar, masaüstü yayına gitmez."));
         _source.SelectedIndexChanged += (_, _) => OnSourceChanged();
         _fps.ValueChanged += (_, _) => UpdateVram();
         _res.SelectedIndexChanged += (_, _) => UpdateVram();
@@ -235,8 +243,8 @@ public sealed partial class MainForm
         Row(san, "", _wGpu);
         Row(san, "", _logTranscript);
         Row(san, "", Flow(_wModelLbl, _wModelBtn, _wModelBar));
-        Row(san, "", Hint("Whisper için gecikme (Ses sayfası) en az 2000 ms, ekran kartı yoksa 3000 ms önerilir.\n" +
-                          "Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi Ana Sayfa'da gösterir."));
+        Row(san, "", Hint("Program başlayınca Whisper'ın hızını ölçer ve önerilen en düşük gecikmeyi Ana Sayfa'da ve Kayıt'ta gösterir.\n" +
+                          "Gecikmeyi (Ses sayfası) en az bu değere ayarlayın; daha hızlı model daha düşük gecikmeye izin verir."));
         _engine.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModel.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModelBtn.Click += async (_, _) => await DownloadWhisperModel();
@@ -334,12 +342,12 @@ public sealed partial class MainForm
         Section(gen, "Başlangıç");
         Row(gen, "", _winStart);
         Row(gen, "", _autoStart);
-        Row(gen, "", _toTray);
         Row(gen, "", _checkUpdates);
+        Section(gen, "Pencere");
+        Row(gen, "", _toTray);
+        Row(gen, "", _homeAfterSave);
         Section(gen, "Vosk (eski, hafif motor)");
         Row(gen, "Konuşma modeli", Flow(_modelLbl, _modelBtn, _modelBar));
-        Row(gen, "", _cableWarn);
-        Row(gen, "", _cableLink);
         _modelBtn.Click += async (_, _) => await DownloadModel();
         _cableLink.LinkClicked += (_, _) => Process.Start(new ProcessStartInfo(_cableLink.Text) { UseShellExecute = true });
         AddPage(PSettings, Page(PSettings, "Program açılışı ve diğer ayarlar", gen));
@@ -349,6 +357,7 @@ public sealed partial class MainForm
         var save = new RoundButton(RoundButton.Style.Secondary) { Text = "Ayarları kaydet", AutoSize = true, Margin = Padding.Empty };
         save.Click += (_, _) => SaveSettings(showStatus: true);
         bottom.Controls.Add(save);
+        _saveBar = bottom;
 
         var main = new Panel { Dock = DockStyle.Fill };
         main.Controls.Add(_pagesHost);
