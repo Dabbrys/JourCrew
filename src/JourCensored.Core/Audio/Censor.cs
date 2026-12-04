@@ -69,7 +69,15 @@ public sealed class Censor
     /// <summary>
     /// <c>mono[..real]</c> üzerinde (yerinde) sansür uygular. Sansürlenen örnek sayısını döndürür.
     /// </summary>
-    public int Apply(Span<float> mono, long start, int real)
+    public int Apply(Span<float> mono, long start, int real) => ApplyFrames(mono, 1, start, real);
+
+    /// <summary>
+    /// Sol/sağ sıralı stereo <c>interleaved[..2·realFrames]</c> üzerinde sansür (hoparlör sesi);
+    /// aralıklar kare indeksiyle tutulur. Sansürlenen kare sayısını döndürür.
+    /// </summary>
+    public int ApplyStereo(Span<float> interleaved, long start, int realFrames) => ApplyFrames(interleaved, 2, start, realFrames);
+
+    private int ApplyFrames(Span<float> buf, int channels, long start, int real)
     {
         if (real <= 0) return 0;
         long end = start + real;
@@ -93,7 +101,12 @@ public sealed class Censor
                 if (ramp > m) m = ramp;
             }
             if (m <= 0) continue;
-            mono[i] = (float)(mono[i] * (1 - m) + Replacement(idx) * m);
+            float r = Replacement(idx);
+            for (int ch = 0; ch < channels; ch++)
+            {
+                int j = i * channels + ch;
+                buf[j] = (float)(buf[j] * (1 - m) + r * m);
+            }
             count++;
         }
         return count;

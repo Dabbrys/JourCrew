@@ -38,7 +38,8 @@ public sealed partial class MainForm
                 _asrName = AsrName(msg[AsrPrefix.Length..]);
                 _asrMs = _asrRecMs = null;
             }
-            if (AsrSpeed.Match(msg) is { Success: true } m)
+            // Hız kartı mikrofonun tanıyıcısını gösterir; hoparlör tanıyıcısının satırları yalnız kayıtta.
+            if (!msg.Contains("[Hoparlör]", StringComparison.Ordinal) && AsrSpeed.Match(msg) is { Success: true } m)
             {
                 _asrMs = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
                 _asrRecMs = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);

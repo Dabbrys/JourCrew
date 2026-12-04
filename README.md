@@ -77,6 +77,10 @@ Oyun ekran kartını sonuna kadar kullanıyorsa ya da Whisper fps düşürüyors
 - Ücret ses dakikası başınadır (0,011342 kredi/dk; hafta içi 09–18 arası 2 katı). Sürekli konuşulan bir yayın saati en fazla ~1,7 kredi tutar. Kayıt'ta 10 dakikada bir gönderilen süre, tahmini kredi ve kalan kredi yazar.
 - Model kelime zamanı vermediği için zaman sesten tahmin edilir; bip'e kelimenin önüne ve arkasına 0,3 sn ek pay eklenir.
 
+### Hoparlör sesini sansürleme
+
+**Sansür → Hoparlör sesini de sansürle** açılınca hoparlörden gelen konuşmalar (Discord'daki arkadaşlar, oyun diyalogları, şarkı sözleri) da tanınır ve yayında bip'lenir; siz normal duyarsınız. **Ses → Oyun sesi** açık olmalı. Mikrofonla aynı motorla ikinci bir tanıyıcı çalışır: Whisper'da ekran kartı yükü, EVREN'de kredi yaklaşık iki katına çıkar. Müzik ve efektlerin arasında isabet düşer, yanlış bip olabilir. Kayıt'ta bu tanıyıcının satırları `[Hoparlör]`, bip'leri `[BİP] (hoparlör)` diye görünür.
+
 ### Vosk (eski, hafif motor)
 
 **Sansür → Tanıma motoru → Vosk** seçilebilir (**Ayarlar → Modeli indir**, ~35 MB). Çok hafiftir ama Türkçe modelinin sözlüğünde yaygın küfürlerin çoğu (orospu, piç, amına, sikerim, yarrak, ibne...) **yoktur**; bunları duysa da tanıyamaz. Yalnızca Whisper'ı kaldıramayan ve EVREN kullanmayan bilgisayarlar için.

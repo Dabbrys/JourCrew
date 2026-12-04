@@ -24,6 +24,11 @@ public sealed class AudioEngine : IDisposable
     private readonly WordList _words;
 
     private volatile ISpotter? _spotter;
+    // Hoparlör sesi (oyun, Discord, müzik) için ikinci tanıyıcı ve ayrı sansür (kare indeksiyle).
+    private volatile ISpotter? _gameSpotter;
+    private readonly Censor _gameCensor;
+    private readonly Decimator _gameDecimator;
+    private float[] _gameMono = Array.Empty<float>();
     private WasapiCapture? _mic;
     private WasapiLoopbackCapture? _game;
     private WasapiOut? _out;
@@ -68,7 +73,9 @@ public sealed class AudioEngine : IDisposable
         _micFifo = new DelayFifo(1, target, tol);
         _gameFifo = new DelayFifo(2, target, tol);
         _censor = CensorFactory.Create(cfg, log);
+        _gameCensor = CensorFactory.Create(cfg, _ => { }); // uyarılar zaten bir kez yazıldı
         _decimator = new Decimator(_rate / ISpotter.Rate);
+        _gameDecimator = new Decimator(_rate / ISpotter.Rate);
         _words = WordList.FromFiles(cfg.WordsFile, cfg.AllowFile);
         if (_words.Count == 0) throw new InvalidOperationException("Yasaklı kelime listesi boş.");
     }
@@ -171,6 +178,7 @@ public sealed class AudioEngine : IDisposable
             "evren" => new EvrenSpotter(_evrenKey, _cfg.WordsFile, _cfg.AllowFile, OnHit, _log, _cfg.LogTranscript),
             _ => NewWhisper(),
         });
+        if (_cfg.GameAudio && _cfg.CensorGameAudio) StartGameSpotter();
         try
         {
             var micDev = Devices.FindMic(_cfg.MicDevice);
@@ -213,6 +221,57 @@ public sealed class AudioEngine : IDisposable
             Stop();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Hoparlör sesini de dinleyen ikinci tanıyıcı (mikrofonla aynı motor). Başlamazsa yayın
+    /// durmaz; yalnız hoparlör sesi sansürsüz gider ve kayda yazılır.
+    /// </summary>
+    private void StartGameSpotter()
+    {
+        void Log(string m) => _log(LogTag.Insert(m, "[Hoparlör]"));
+        try
+        {
+            ISpotter sp = _cfg.AsrEngine switch
+            {
+                "vosk" => new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnGameHit, Log),
+                "evren" => new EvrenSpotter(_evrenKey, _cfg.WordsFile, _cfg.AllowFile, OnGameHit, Log, _cfg.LogTranscript),
+                _ => new RemoteWhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _cfg.WordsFile,
+                                              _cfg.AllowFile, _cfg.WhisperGpu, OnGameHit, Log, logTranscript: _cfg.LogTranscript),
+            };
+            if (sp is RemoteWhisperSpotter w) w.Extended += (a, b) => GameCensorRaw(a, b);
+            if (sp is EvrenSpotter ev) ev.Extended += (a, b) => GameCensorRaw(a, b);
+            sp.Failed += msg =>
+            {
+                if (!ReferenceEquals(_gameSpotter, sp)) return;
+                _gameSpotter = null;
+                _log($"UYARI: Hoparlör sansürü durdu ({msg}); hoparlör sesi sansürsüz gidiyor. Yeniden denemek için Durdur → Başlat.");
+                new Thread(sp.Dispose) { IsBackground = true }.Start(); // olay tanıyıcının kendi iş parçacığında gelir
+            };
+            _gameSpotter = sp;
+            _log($"Hoparlör sesi de sansürleniyor: {sp.Description}");
+        }
+        catch (Exception e)
+        {
+            _log($"UYARI: Hoparlör sansürü başlatılamadı ({e.Message}); yalnız mikrofon sansürleniyor.");
+        }
+    }
+
+    private void OnGameHit(string word, double startS, double endS)
+    {
+        var (_, b) = GameCensorRaw(startS, endS);
+        Interlocked.Increment(ref _beeps);
+        var msg = $"[BİP] (hoparlör) {word}  ({startS:0.00}-{endS:0.00} sn)";
+        long aired = _gameFifo.HeadIndex;
+        if (b <= aired) msg += "  !! GEÇ KALINDI: hoparlördeki kelime yayına çıktı";
+        else if ((long)(startS * _rate) < aired) msg += "  !! KISMEN GEÇ: kelimenin başı yayına çıktı";
+        _log(msg);
+    }
+
+    private (long A, long B) GameCensorRaw(double startS, double endS)
+    {
+        var pad = _gameSpotter?.ExtraPadSec ?? (0, 0);
+        return _gameCensor.AddSeconds(Math.Max(0, startS - pad.Before), endS + pad.After);
     }
 
     /// <summary>Ayrı işlemde: ekran kartı sürücüsü/whisper.cpp çökerse program kapanmaz, Whisper yeniden başlar.</summary>
@@ -311,6 +370,14 @@ public sealed class AudioEngine : IDisposable
         var st = Decode(_game!.WaveFormat, e.Buffer, e.BytesRecorded, 2);
         if (_gameResampler is not null) st = _gameResampler.Process(st);
         _gameFifo.Push(st);
+        if (_gameSpotter is { } sp)
+        {
+            // Stereo → mono → 16 kHz; her kare beslenir ki tanıyıcının zamanı kuyruğun kare sırasıyla aynı olsun.
+            int frames = st.Length / 2;
+            if (_gameMono.Length != frames) _gameMono = new float[frames];
+            for (int i = 0; i < frames; i++) _gameMono[i] = 0.5f * (st[2 * i] + st[2 * i + 1]);
+            sp.Feed(_gameDecimator.Process(_gameMono));
+        }
     }
 
     private void OnDeviceStopped(object? sender, StoppedEventArgs e)
@@ -340,7 +407,8 @@ public sealed class AudioEngine : IDisposable
         if (_cfg.GameAudio)
         {
             var game = _fillGame.AsSpan(0, frames * 2);
-            _gameFifo.Pop(game, out _);
+            int realGame = _gameFifo.Pop(game, out long gameStart);
+            _gameCensor.ApplyStereo(game, gameStart, realGame);
             for (int i = 0; i < frames; i++)
             {
                 float m = mic[i] * mg;
@@ -394,6 +462,9 @@ public sealed class AudioEngine : IDisposable
         _game?.Dispose(); _game = null;
         _out?.Dispose(); _out = null;
         _spotter?.Dispose(); _spotter = null;
+        var gs = _gameSpotter;
+        _gameSpotter = null;
+        gs?.Dispose();
         MicLevel = 0;
         if (wasRunning) _log($"Ses durduruldu. Toplam bip: {Beeps}");
         Stopped?.Invoke();

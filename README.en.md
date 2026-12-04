@@ -79,6 +79,10 @@ If the game uses the GPU fully or Whisper lowers fps, move recognition to the cl
 - You pay per audio minute (0.011342 credits/min; double on weekdays 09–18 Istanbul time). An hour of continuous speech costs at most ~1.7 credits. Every 10 minutes the log shows the audio sent, estimated credits and remaining credits.
 - The model gives no word timings, so they are estimated from the audio; the beep gets an extra 0.3 s before and after the word.
 
+### Censoring speaker audio
+
+Turn on **Sansür → Hoparlör sesini de sansürle** (also censor speaker audio) to recognise speech coming from your speakers too (friends on Discord, game dialogue, song lyrics) and beep it on the stream; you still hear it normally. **Ses → Oyun sesi** (game audio) must be on. A second recogniser runs with the same engine as the mic: GPU load with Whisper, or credits with EVREN, roughly double. Accuracy drops amid music and effects, so false beeps can happen. In the log this recogniser's lines show `[Hoparlör]` and its beeps `[BİP] (hoparlör)`.
+
 ### Vosk (old, lightweight engine)
 
 You can choose **Sansür → Tanıma motoru → Vosk** (download it under **Ayarlar → Modeli indir** (Settings → Download model), ~35 MB). It is very light, but the Turkish model's vocabulary **lacks** most common swear words, so it cannot recognise them even when it hears them. Only for PCs that can run neither Whisper nor EVREN.
