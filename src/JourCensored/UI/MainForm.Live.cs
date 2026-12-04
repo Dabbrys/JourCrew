@@ -60,7 +60,17 @@ public sealed partial class MainForm
             CrashGuard.Write($"  görüntü: oyundan alınan {vid.CapturedFps:0} fps, pencereye çizilen {vid.RenderFps:0} fps" +
                              (vid.MonitorHz > 0 ? $", pencerenin monitörü {vid.MonitorHz:0} Hz" +
                                  (vid.VariableRefresh ? " (FreeSync/G-Sync: kaçan kare ölçülemiyor)" : $", kaçan {vid.MissedPerSecond:0} kare/sn") : "") +
-                             (_keepAlive is null ? "" : " (akıcı yakalama açık)"));
+                             (_keepAlive is null ? "" : " (akıcı yakalama açık)") +
+                             (vid.SourceUnfocused ? ", oyun odakta değil" : "") +
+                             (vid.Occluded ? ", Yayın Görüntüsü örtülü" : ""));
+            // Oyun odak dışındayken fps düştüyse bir kez söyle: çoğu oyun arka planda kendini sınırlar.
+            if (vid.SourceUnfocused && vid.CapturedFps > 0 && vid.CapturedFps < _cfg.Fps * 0.6 && !_unfocusedWarned)
+            {
+                _unfocusedWarned = true;
+                Log($"UYARI: Oyundan {vid.CapturedFps:0} fps geliyor ve oyun odakta değil. Çoğu oyun başka pencereye tıklanınca " +
+                    "(ör. öbür monitördeki Live Studio) fps'ini düşürür: oyuna bir kez tıklayın ya da oyun ayarlarında " +
+                    "\"arka planda fps sınırı\"nı kapatın.");
+            }
         }
     }
 
@@ -89,6 +99,7 @@ public sealed partial class MainForm
             bool slow = v.RenderFps > 0 && v.RenderFps < _cfg.Fps * 0.8;
             // Çizim düşükken sebebi göster: oyundan az kare mi geliyor, ekran kartı mı yetişmiyor?
             string why = !slow ? "" :
+                v.CapturedFps < _cfg.Fps * 0.8 && v.SourceUnfocused ? " · oyun odakta değil: oyuna tıklayın (arka planda fps sınırı)" :
                 v.CapturedFps < _cfg.Fps * 0.8 ? " · oyun az kare veriyor" :
                 v.MissedPerSecond >= 3 ? " · ekran kartı yetişmiyor" : "";
             SetText(_statFpsSub, $"oyundan alınan {v.CapturedFps:0} fps" + why + (v.AdapterName.Length > 0 ? $" · {v.AdapterName}" : ""));

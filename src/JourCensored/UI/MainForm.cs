@@ -92,6 +92,7 @@ public sealed partial class MainForm : Form
 
     // Ana sayfa için toplanan durum
     private int? _asrMs, _asrRecMs;
+    private bool _unfocusedWarned; // yayın başına bir kez
     private string? _asrName; // çalışan tanıma motoru (kayıttan); null: başlamadı
     private DateTime? _lastBeepAt;
     private bool _hasCable = true;

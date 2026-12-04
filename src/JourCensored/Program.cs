@@ -27,6 +27,7 @@ static class Program
             MessageBox.Show("Jour Censored zaten çalışıyor (sistem tepsisine bakın).", "Jour Censored");
             return 0;
         }
+        PowerThrottling.OptOut(); // alt-tab'da Windows 11 verimlilik modu yayın fps'ini düşürmesin
         ApplicationConfiguration.Initialize();
         CrashGuard.Install(); // kayıt dosyası + beklenmeyen hatalar (çökmeden önce)
         bool tray = args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
