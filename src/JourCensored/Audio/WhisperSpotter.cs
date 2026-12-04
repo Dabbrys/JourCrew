@@ -280,7 +280,7 @@ public sealed class WhisperSpotter : ISpotter
         int rec = LatencyBudget.RecommendedDelayMs(stepMs, avgMs);
         _log($"Whisper pencere başına {avgMs:0} ms ({Description}). Önerilen en düşük gecikme: {rec} ms.");
         if (OnGpu && Math.Abs(stepMs / 1000 - oldStep) > 0.01)
-            _log($"Whisper {stepMs / 1000:0.0} sn'de bir dinliyor (ekran kartının ~%{WhisperPacing.GpuDuty * 100:0}'ı; kalanı oyuna).");
+            _log($"Whisper {stepMs / 1000:0.0} sn'de bir dinliyor (ekran kartının ~%{WhisperPacing.Duty(median, stepMs / 1000) * 100:0}'ı; kalanı oyuna).");
     }
 
     public void Dispose()
