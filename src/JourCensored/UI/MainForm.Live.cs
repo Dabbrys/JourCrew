@@ -15,18 +15,14 @@ public sealed partial class MainForm
 
     private void Poll()
     {
-        bool any = false;
+        List<(string, Color)>? lines = null;
         while (_logQ.TryDequeue(out var msg))
         {
-            any = true;
             var time = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
             bool beep = msg.StartsWith("[BİP]", StringComparison.Ordinal);
             bool warn = msg.StartsWith("UYARI", StringComparison.Ordinal) || msg.StartsWith("HATA", StringComparison.Ordinal);
             var color = beep ? Theme.BeepText : warn ? Theme.Warn : Theme.Text;
-            _log.SelectionStart = _log.TextLength;
-            _log.SelectionLength = 0;
-            _log.SelectionColor = color;
-            _log.AppendText($"{time}  {msg}\n");
+            (lines ??= new()).Add(($"{time}  {msg}\n", color));
             if (beep) _lastBeepAt = DateTime.Now;
             if (AsrSpeed.Match(msg) is { Success: true } m)
             {
@@ -40,17 +36,7 @@ public sealed partial class MainForm
             if (!msg.StartsWith(' ') && !msg.StartsWith("Duyulan", StringComparison.Ordinal))
                 _events.Add(time, msg, beep ? Theme.BeepText : warn ? Theme.Warn : Theme.TextSoft);
         }
-        if (any)
-        {
-            // Satır sayısı: Lines dizisi kurmadan (her mesajda bütün metni kopyalardı).
-            if (_log.GetLineFromCharIndex(_log.TextLength) > 2000)
-            {
-                _log.Select(0, _log.GetFirstCharIndexFromLine(500));
-                _log.SelectedText = "";
-            }
-            _log.SelectionStart = _log.TextLength;
-            _log.ScrollToCaret();
-        }
+        if (lines is not null) LogView.Append(_log, lines);
         if (_page == PHome && Visible && WindowState != FormWindowState.Minimized) UpdateLiveStats();
         // Sorun giderme: yayın sürerken 10 sn'de bir alınan/çizilen fps yalnız kayıt dosyasına.
         if (_video is { } vid && (DateTime.Now - _lastFpsLog).TotalSeconds >= 10)
