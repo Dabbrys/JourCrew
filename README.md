@@ -6,17 +6,20 @@ TikTok LIVE Studio ile yayın yaparken mikrofonda yasaklı bir kelime söylediğ
 
 ## Nasıl çalışır?
 
-Bir kelimeyi yayına çıkmadan kapatmak için program onu önce duyup tanımalı. Bu yüzden ses **ve görüntü** yayına sabit bir gecikmeyle (Whisper ile önerilen **2 sn**) gider:
+Bir kelimeyi yayına çıkmadan kapatmak için program onu önce duyup tanımalı. Bu yüzden ses **ve görüntü** yayına sabit bir gecikmeyle (önerilen **2 sn**) gider:
 
 ```
 Oyun penceresi ─> yakala ─> ekran kartında 2 sn bekletme ─> "Yayın Görüntüsü" penceresi ─> Live Studio: Pencere yakalama
-Mikrofon ──┬─> Konuşma tanıma (Whisper, internetsiz) ─> "yasaklı kelime!" ─┐
+Mikrofon ──┬─> Konuşma tanıma (Whisper ya da EVREN) ──> "yasaklı kelime!" ─┐
            └─> 2 sn bekletme ─────────────────────────> BİP ───────────────┤
 Oyun sesi ───> 2 sn bekletme ──────────────────────────────────────────────┴─> CABLE Input ─> Live Studio: mikrofon = CABLE Output
 ```
 
 - Görüntü kareleri **ekran kartında** bekletilir; işlemciye kopyalanmaz, oyunun FPS'i neredeyse etkilenmez.
-- Konuşma tanıma **Whisper** ile yapılır: sözlüğü sınırlı değildir, Türkçe küfürleri tanır. **Ekran kartında** (NVIDIA, AMD, Intel; Vulkan ile, ek kurulum gerekmez) çalışır; ekran kartı yoksa işlemcide. Ses internete gönderilmez.
+- Konuşma tanıma için üç motor var (**Sansür → Tanıma motoru**):
+  - **Whisper** (önerilen): bilgisayarda çalışır, Türkçe küfürleri tanır. **Ekran kartında** (NVIDIA, AMD, Intel; Vulkan ile, ek kurulum gerekmez) ya da işlemcide çalışır. Ses internete gönderilmez.
+  - **EVREN bulut**: ses EVREN'deki `qwen3-asr-1.7b` modeline gönderilir. Ekran kartını kullanmaz, oyunun fps'i etkilenmez. API anahtarı ister ve kredi harcar ([aşağıda](#evren-bulut)).
+  - **Vosk**: çok hafif ama küfürlerin çoğunu bilmez.
 
 ## Gerekenler (ücretsiz)
 
@@ -31,7 +34,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
 2. `JourCensored.exe`'yi açın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır**.
    İlk açılışta **Kurulum sihirbazı** açılır ve aşağıdaki adımları sırayla yaptırır (VB-Cable, ses, Whisper modeli, görüntü, kelimeler, Live Studio). Sonradan **Ana Sayfa → Hazırlık → Kurulum sihirbazı** ya da **Ayarlar** sayfasından yeniden açabilirsiniz. Aşağıdaki adımlar elle ayar içindir.
 3. **Sansür** sayfası (sol menü):
-   - **Tanıma motoru**: Whisper.
+   - **Tanıma motoru**: Whisper (ya da [EVREN bulut](#evren-bulut)).
    - **Whisper modeli** (küçükten büyüğe: hız azalır, isabet artar):
      - En hızlı (~31 MB), Hızlı (~57 MB): ekran kartı yoksa.
      - Dengeli (~181 MB).
@@ -44,7 +47,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
    - **Mikrofon**: kendi mikrofonunuz.
    - **Oyun sesi**: oyunu duyduğunuz kulaklık/hoparlör.
    - **Çıkış**: **CABLE Input**.
-   - **Gecikme**: Whisper ile **2000 ms** ile başlayın (ekran kartı yoksa 3000). Program başlayınca ölçtüğü hıza göre önerilen gecikmeyi **Ana Sayfa**'daki **Tanıma hızı** kartında gösterir; daha azsa uyarır.
+   - **Gecikme**: **2000 ms** ile başlayın (Whisper işlemcideyse 3000). Program başlayınca tanıma hızını (Whisper ya da EVREN) ölçer. **Ana Sayfa**'daki **Tanıma hızı** kartı çalışan motoru, ms değerini ve önerilen en düşük gecikmeyi gösterir; gecikme daha azsa uyarır.
 5. **Görüntü** sayfası:
    - **Kaynak**:
      - **Pencere: …** — oyun penceresi (kenarlıksız pencere modunda en iyisi).
@@ -58,17 +61,29 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
    kelime*     <- bu kökle başlayan her şey (kelimeler, kelimeyi, kelimeci...)
    ```
    Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. Masum kelimelerle başlayan köklere dikkat: `göt*` "götür"ü, `am*` "ama"yı da yakalar; hazır liste bu yüzden onları tek tek yazar. Ya da masum kelimeyi sağdaki **İzin verilen** kutusuna yazın (ör. `götür*`): oraya yazılan kelime yasaklı listeye takılsa da bip'lenmez (`izinli_kelimeler.txt`).
-7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. **Ana Sayfa** canlı durumu (mikrofon, bip sayısı, fps, tanıma hızı), **Hazırlık** listesini (eksik bir şey varsa tıklayınca ilgili sayfa açılır) ve **Son olaylar**ı gösterir. Algılanan kelimeler kırmızı `[BİP]` satırları olarak görünür; tüm ayrıntı **Kayıt** sayfasındadır.
+7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. **Ana Sayfa** canlı durumu (mikrofon, bip sayısı, fps, tanıma hızı), **Hazırlık** listesini (eksik bir şey varsa tıklayınca ilgili sayfa açılır) ve **Son olaylar**ı gösterir. **Hızlı ayarlar**'dan gecikme, sansür sesi, tanıma motoru, Whisper modeli ve görüntü kaynağı değiştirilebilir. Algılanan kelimeler kırmızı `[BİP]` satırları olarak görünür; tüm ayrıntı **Kayıt** sayfasındadır.
 
-Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner.
+Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner. Ayar sayfasında **Kaydet**'e basınca Ana Sayfa'ya dönülür (**Ayarlar → Ayarları kaydedince Ana Sayfa'ya dön** ile kapatılabilir).
+
+### EVREN bulut
+
+Oyun ekran kartını sonuna kadar kullanıyorsa ya da Whisper fps düşürüyorsa tanımayı buluta verin:
+
+1. **Sansür → Tanıma motoru → EVREN bulut**.
+2. **EVREN API anahtarı** kutusuna anahtarınızı yazıp **Kaydet**. Anahtar yalnız bu Windows kullanıcısı için şifreli (DPAPI) saklanır ve bir daha gösterilmez. Anahtarınızı kimseyle paylaşmayın; sohbete, GitHub'a veya ekran görüntüsüne koymayın.
+3. **Yedek Whisper modeli**ni indirin (önerilir). EVREN'e ulaşılamazsa (internet, kredi bitti, anahtar geçersiz) mikrofon kısa süre susturulur ve yayın durmadan yerel Whisper'a geçilir. **Tanıma hızı** kartında turuncu **Whisper (yedek)** yazar. EVREN'e dönmek için **Durdur → Başlat**. Yedek model yoksa mikrofon güvenlik için susturulur.
+
+- Ses 2,5 sn'lik parçalar halinde saniyede bir gönderilir. Sessiz anlar gönderilmez. Bir istek genelde 0,5–0,9 sn sürer; 2000 ms gecikme yeterlidir.
+- Ücret ses dakikası başınadır (0,011342 kredi/dk; hafta içi 09–18 arası 2 katı). Sürekli konuşulan bir yayın saati en fazla ~1,7 kredi tutar. Kayıt'ta 10 dakikada bir gönderilen süre, tahmini kredi ve kalan kredi yazar.
+- Model kelime zamanı vermediği için zaman sesten tahmin edilir; bip'e kelimenin önüne ve arkasına 0,3 sn ek pay eklenir.
 
 ### Vosk (eski, hafif motor)
 
-**Sansür → Tanıma motoru → Vosk** seçilebilir (**Ayarlar → Modeli indir**, ~35 MB). Çok hafiftir ama Türkçe modelinin sözlüğünde yaygın küfürlerin çoğu (orospu, piç, amına, sikerim, yarrak, ibne...) **yoktur**; bunları duysa da tanıyamaz. Yalnızca Whisper'ı kaldıramayan bilgisayarlar için.
+**Sansür → Tanıma motoru → Vosk** seçilebilir (**Ayarlar → Modeli indir**, ~35 MB). Çok hafiftir ama Türkçe modelinin sözlüğünde yaygın küfürlerin çoğu (orospu, piç, amına, sikerim, yarrak, ibne...) **yoktur**; bunları duysa da tanıyamaz. Yalnızca Whisper'ı kaldıramayan ve EVREN kullanmayan bilgisayarlar için.
 
 ### Oyun ayarı
 
-Oyunu **kenarlıksız pencere** (borderless / windowed fullscreen) modunda çalıştırın. Tam ekran (exclusive fullscreen) oyunlar yakalanamayabilir.
+En akıcısı oyunu **kenarlıksız pencere** (borderless / windowed fullscreen) modunda çalıştırmaktır. Tam ekran (exclusive fullscreen) oyun pencere olarak görüntü vermezse program oyunun monitörünü otomatik yakalar (Kayıt'ta yazar). Oyundan alt-tab ile çıkınca görüntü son karede durur; masaüstü yayına gitmez. Çift monitörde Yayın Görüntüsü'nü oyunun olmadığı monitörde tutun.
 
 ## TikTok LIVE Studio ayarı
 
@@ -114,17 +129,18 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 
 - **Görüntü yalnız fare oynayınca akıcı**: Oyun ekranı kaplayınca Windows ekranı çizmeyi bırakır (özellikle yüksek Hz monitörlerde). **Görüntü → Akıcı yakalama** açık olmalı (varsayılan açık): her monitörün köşesine görünmez 1 piksel koyup Windows'u çizmeye zorlar.
 - **Program kapandı / çöktü**: Whisper ayrı bir işlemde çalışır; ekran kartı sürücüsü veya Whisper çökerse program kapanmaz. Mikrofon güvenlik için kısa süre susturulur, Whisper yeniden başlar (ekran kartında üst üste çökerse işlemciye geçer) ve Kayıt'ta `Whisper işlemi beklenmedik şekilde kapandı` yazar. Program yine de kapanırsa bir sonraki açılışta nedenini (Windows'un kaydıyla birlikte) Kayıt sayfasında gösterir. **Kayıt → Kayıt klasörünü aç**'taki `jourcensored.log` ve `cokme-*.txt` dosyalarını gönderin.
-- **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` uyarısı**: Kelime (ya da başı) yayına çıktıktan sonra yakalandı. Gecikmeyi **Kayıt**'ta yazan önerilen değere çıkarın veya daha hızlı Whisper modeli seçin.
+- **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` uyarısı**: Kelime (ya da başı) yayına çıktıktan sonra yakalandı. Gecikmeyi **Tanıma hızı** kartında yazan önerilen değere çıkarın veya daha hızlı Whisper modeli seçin.
+- **EVREN durdu / Whisper (yedek) çalışıyor**: Kayıt'taki `UYARI: EVREN durdu (...)` satırı nedenini yazar (anahtar geçersiz, kredi bitti, art arda 3 kez ulaşılamadı). İnterneti ve kredinizi kontrol edip **Durdur → Başlat** yapın. EVREN seçiliyken Whisper yalnız bu durumda çalışır; ikisi aynı anda çalışmaz.
 - **Kelime yakalanmıyor**: **Sansür → Duyulan konuşmayı Kayıt'a yaz**'ı açıp Başlat'a basın. Kayıt'ta `Duyulan: ...` satırları Whisper'ın ne duyduğunu gösterir (listede olanlar `[köşeli]`). Kelime farklı yazılıyorsa o yazılışı ya da kökünü (`*` ile) listeye ekleyin. Net ve normal hızda konuşmak isabeti artırır.
 - **Whisper ekran kartında başlamıyor** (Kayıt'ta "işlemcide çalışıyor" uyarısı): Altındaki `tanı:` satırları nedenini gösterir (`devices = 1`: ekran kartı bulunamadı; `Couldn't load dependency`: dosya yüklenemedi). Ekran kartı sürücüsünü güncelleyin. İşlemcide çalışırken **Hızlı** model ve 3000 ms gecikme kullanın.
 - **Yanlış yere bip**: Çok kısa kökler (`a*` gibi) kullanmayın. Vosk'ta "Yalnızca listedeki kelimeleri ara" açıkken benzer sesli kelimeler yasaklı sanılabilir.
 - **Yayın Görüntüsü siyah**: Oyun penceresi kapandıysa **Görüntü** sayfasında **Yenile**'ye basıp kaynağı yeniden seçin. Oyun tam ekran (exclusive) modundaysa kenarlıksız pencereye geçin.
 - **Live Studio Yayın Görüntüsü'nü siyah gösteriyor**: Pencere simge durumunda olabilir; geri açın. Sorun sürerse pencereyi ikinci monitöre ya da oyunun önüne alın.
 - **Oyun sesi yok**: **Oyun sesi** ayarını oyunu duyduğunuz cihaza getirin. Program o cihazda çalan **her sesi** (Discord, müzik vb.) yayına alır.
-- **Oyun takılıyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün; Whisper modelini **Hızlı** yapın.
-- **AMD ekran kartında görüntü donuyor** (ör. RX 9070 XT): program AMD kartta Whisper'ı otomatik "uyumluluk modunda" çalıştırır (Kayıt'ta yazar). Donma sürerse **Sansür → Ekran kartını kullan**'ı kapatıp deneyin (Whisper işlemcide çalışır; daha küçük model seçin) ve Kayıt'taki `Görüntü ekran kartı:` ile `UYARI` satırlarını gönderin. Görüntü 2 sn gelmezse program yakalamayı kendiliğinden yeniden başlatır.
+- **Oyun takılıyor / fps düşüyor**: **FPS**'i 30'a, **Çözünürlük**'ü 720p'ye düşürün; Whisper modelini küçültün ya da **EVREN bulut**'a geçin (ekran kartını hiç kullanmaz). Whisper ekran kartında oyundan düşük öncelikle çalışır.
+- **AMD ekran kartında görüntü donuyor** (ör. RX 9070 XT): program AMD kartta Whisper'ı otomatik "uyumluluk modunda" çalıştırır (Kayıt'ta yazar). Donma sürerse **Sansür → Ekran kartını kullan**'ı kapatıp deneyin (Whisper işlemcide çalışır; daha küçük model seçin) ve Kayıt'taki `Görüntü ekran kartı:` ile `UYARI` satırlarını gönderin. Görüntü 2 sn gelmezse program yakalamayı kendiliğinden yeniden başlatır; üst üste olursa denemeler seyrekleşir (5 → 10 → 20 → 40 → 60 sn) ki oyun takılmasın. FreeSync açık monitörde kaçan kare sayısı ölçülemez (Kayıt'ta yazar). En stabili: EVREN bulut ya da **Ekran kartını kullan** kapalı.
 - **Gecikme**: en fazla 15000 ms. Uzun gecikme ekran kartı belleği ister; program başlarken kartın belleğine sığmıyorsa uyarır (FPS'i veya çözünürlüğü düşürün).
-- **Yayın görüntüsü takılıyor**: Yayın Görüntüsü monitör yenilemesiyle çizilir; **FPS**'i yayın hızınızla aynı yapın (TikTok genelde 30; akıcı istiyorsanız 60 ve Live Studio'da 60 fps). Tam ekran oyunda **Ekranın tamamı** kaynağını deneyin. Whisper ekran kartını oyun ve Yayın Görüntüsü ile paylaşır: en büyük model orta seviye kartta fps'i oynatabilir, **Dengeli** modeli deneyin. Ana Sayfa'daki fps kartı sebebi yazar: *oyun az kare veriyor* (oyunun kendi fps'i düşük) ya da *ekran kartı yetişmiyor* (modeli küçültün veya **Ekran kartını kullan**'ı kapatın). Yayın Görüntüsü penceresini oyunla aynı monitörde değil, ikinci monitörde tutmak da yardımcı olur. Whisper ekran kartında ilk ölçümden sonra kendi hızına göre seyrek dinler (büyük modelde ~1 sn'de bir) ve kartın ~%40'ını oyuna bırakır; Kayıt'ta "Whisper 1,0 sn'de bir dinliyor" satırı görünür.
+- **Yayın görüntüsü takılıyor**: Yayın Görüntüsü monitör yenilemesiyle çizilir; **FPS**'i yayın hızınızla aynı yapın (TikTok genelde 30; akıcı istiyorsanız 60 ve Live Studio'da 60 fps). Tam ekran oyunda **Ekranın tamamı** kaynağını deneyin. Whisper ekran kartını oyun ve Yayın Görüntüsü ile paylaşır: en büyük model orta seviye kartta fps'i oynatabilir, **Dengeli** modeli deneyin. Ana Sayfa'daki fps kartı sebebi yazar: *oyun az kare veriyor* (oyunun kendi fps'i düşük) ya da *ekran kartı yetişmiyor* (modeli küçültün veya **Ekran kartını kullan**'ı kapatın). Yayın Görüntüsü penceresini oyunla aynı monitörde değil, ikinci monitörde tutmak da yardımcı olur. Whisper ekran kartında ilk ölçümden sonra kendi hızına göre seyrek dinler (büyük modelde ~1 sn'de bir) ve kartın en az yarısını oyuna bırakır; Kayıt'ta "Whisper 1,0 sn'de bir dinliyor" satırı görünür.
 
 ## Geliştirme
 
@@ -149,10 +165,10 @@ src/
     Update/               sürüm denetimi
     Video/                kare zamanlaması, ekran kartı belleği, monitör/pencere seçimi
     Vosk/                 Vosk modeli ve gramer yardımcıları
-    Whisper/              kayan pencere, kelime zamanları, Whisper işlemi protokolü
+    Whisper/              kayan pencere, kelime zamanları (metinden tahmin dahil), WAV kodlama, hız ölçümü, Whisper işlemi protokolü
     Words/                yasaklı/izinli kelime listesi
-  JourCensored/           Windows uygulaması (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms)
-    Audio/                ses yakalama, Whisper/Vosk tanıyıcıları, ayrı Whisper işlemi
+  JourCensored/           Windows uygulaması (NAudio, Whisper.net + Vulkan, Vosk, EVREN HTTP, Windows.Graphics.Capture, Direct3D 11, WinForms)
+    Audio/                ses yakalama, Whisper/Vosk/EVREN tanıyıcıları, ayrı Whisper işlemi, anahtar şifreleme
     Video/                yakalama, gecikmeli görüntü ve Yayın Görüntüsü penceresi
     UI/                   ana pencere (MainForm.*.cs bölümleri), sihirbaz, tema
       Controls/           özel arayüz kontrolleri

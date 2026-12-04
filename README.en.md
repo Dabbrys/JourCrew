@@ -8,17 +8,20 @@ While you stream with TikTok LIVE Studio, Jour Censored **beeps out banned words
 
 ## How it works
 
-To silence a word before it airs, the program has to hear and recognise it first. So audio **and video** go to the stream with a fixed delay (**2 s** recommended with Whisper):
+To silence a word before it airs, the program has to hear and recognise it first. So audio **and video** go to the stream with a fixed delay (**2 s** recommended):
 
 ```
 Game window ─> capture ─> held 2 s on the GPU ─> "Yayın Görüntüsü" window ─> Live Studio: Window capture
-Microphone ──┬─> Speech recognition (Whisper, offline) ─> "banned word!" ─┐
+Microphone ──┬─> Speech recognition (Whisper or EVREN) ─> "banned word!" ─┐
              └─> 2 s delay ───────────────────────────> BEEP ─────────────┤
 Game audio ───> 2 s delay ────────────────────────────────────────────────┴─> CABLE Input ─> Live Studio: microphone = CABLE Output
 ```
 
 - Video frames are held **on the graphics card**; they are never copied to the CPU, so the game's FPS is barely affected.
-- Speech recognition uses **Whisper**: its vocabulary is not limited, so it recognises Turkish profanity. It runs **on the GPU** (NVIDIA, AMD, Intel via Vulkan; nothing extra to install), or on the CPU if there is no GPU. Your voice is never sent to the internet.
+- There are three speech recognition engines (**Sansür → Tanıma motoru**, Censor → Recognition engine):
+  - **Whisper** (recommended): runs on your PC and recognises Turkish profanity. It runs **on the GPU** (NVIDIA, AMD, Intel via Vulkan; nothing extra to install) or on the CPU. Your voice is never sent to the internet.
+  - **EVREN bulut** (EVREN cloud): audio is sent to the `qwen3-asr-1.7b` model on EVREN. It doesn't use the GPU, so the game's fps is unaffected. It needs an API key and spends credits ([below](#evren-cloud)).
+  - **Vosk**: very light, but doesn't know most swear words.
 
 ## Requirements (free)
 
@@ -33,7 +36,7 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
 2. Run `JourCensored.exe`. If Windows warns about an "unknown publisher", click **More info → Run anyway**.
    On first start the **Kurulum sihirbazı** (Setup wizard) opens and walks you through the steps below (VB-Cable, audio, Whisper model, video, words, Live Studio). Reopen it later from **Ana Sayfa → Hazırlık → Kurulum sihirbazı** or the **Ayarlar** (Settings) page. The steps below are for manual setup.
 3. **Sansür** (Censor) page (left menu):
-   - **Tanıma motoru** (Recognition engine): Whisper.
+   - **Tanıma motoru** (Recognition engine): Whisper (or [EVREN cloud](#evren-cloud)).
    - **Whisper modeli** (Whisper model) — from small to large: slower, but more accurate:
      - En hızlı (Fastest, ~31 MB), Hızlı (Fast, ~57 MB): if you have no GPU.
      - Dengeli (Balanced, ~181 MB).
@@ -46,7 +49,7 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
    - **Mikrofon**: your microphone.
    - **Oyun sesi** (Game audio): the headphones/speakers you hear the game on.
    - **Çıkış** (Output): **CABLE Input**.
-   - **Gecikme** (Delay): start with **2000 ms** with Whisper (3000 without a GPU). When started, the program measures its speed and shows the recommended minimum delay on the **Ana Sayfa** (Home) page's **Tanıma hızı** (Recognition speed) card; it warns if your delay is lower.
+   - **Gecikme** (Delay): start with **2000 ms** (3000 if Whisper runs on the CPU). When started, the program measures recognition speed (Whisper or EVREN). The **Ana Sayfa** (Home) page's **Tanıma hızı** (Recognition speed) card shows the running engine, its ms and the recommended minimum delay; it warns if your delay is lower.
 5. **Görüntü** (Video) page (left menu):
    - **Kaynak** (Source):
      - **Pencere: …** (Window) — the game window (works best in borderless windowed mode).
@@ -60,17 +63,29 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
    word*     <- everything starting with this root (words, wordy, ...)
    ```
    Turkish words take suffixes, so putting `*` after the root is recommended. Beware of roots that start innocent words: `göt*` also catches "götür" (carry), `am*` also catches "ama" (but); the ready-made list writes those forms out one by one for that reason. Or write the innocent word in the **İzin verilen** (Allowed) box on the right (e.g. `götür*`): words there are never beeped, even if the banned list matches them (`izinli_kelimeler.txt`). You can add words in any language.
-7. **▶ Başlat** (Start). The **Yayın Görüntüsü** (Stream View) window opens. **Ana Sayfa** (Home) shows live status (mic, beep count, fps, recognition speed), the **Hazırlık** (Setup) checklist (click a missing item to open the page that fixes it) and **Son olaylar** (Recent events). Detected words appear as red `[BİP]` lines; full details are on the **Kayıt** (Log) page.
+7. **▶ Başlat** (Start). The **Yayın Görüntüsü** (Stream View) window opens. **Ana Sayfa** (Home) shows live status (mic, beep count, fps, recognition speed), the **Hazırlık** (Setup) checklist (click a missing item to open the page that fixes it) and **Son olaylar** (Recent events). **Hızlı ayarlar** (Quick settings) change the delay, censor sound, recognition engine, Whisper model and video source. Detected words appear as red `[BİP]` lines; full details are on the **Kayıt** (Log) page.
 
-Settings are saved as `config.json` and words as `yasakli_kelimeler.txt` next to the exe. Models are downloaded into the `models` folder.
+Settings are saved as `config.json` and words as `yasakli_kelimeler.txt` next to the exe. Models are downloaded into the `models` folder. Pressing **Kaydet** (Save) on a settings page returns to Home (turn off under **Ayarlar → Ayarları kaydedince Ana Sayfa'ya dön**).
+
+### EVREN cloud
+
+If the game uses the GPU fully or Whisper lowers fps, move recognition to the cloud:
+
+1. **Sansür → Tanıma motoru → EVREN bulut**.
+2. Enter your key in **EVREN API anahtarı** (EVREN API key) and press **Kaydet** (Save). The key is stored encrypted (DPAPI) for this Windows user only and is never shown again. Don't share your key; never paste it into a chat, GitHub or a screenshot.
+3. Download the **Yedek Whisper modeli** (backup Whisper model; recommended). If EVREN can't be reached (internet, no credits, invalid key), the mic is muted briefly and the program switches to local Whisper without stopping the stream. The **Tanıma hızı** (Recognition speed) card then shows an orange **Whisper (yedek)**. Press **Durdur → Başlat** (Stop → Start) to go back to EVREN. Without a backup model the mic stays muted for safety.
+
+- Audio is sent in 2.5 s chunks once a second. Silence is not sent. A request usually takes 0.5–0.9 s; a 2000 ms delay is enough.
+- You pay per audio minute (0.011342 credits/min; double on weekdays 09–18 Istanbul time). An hour of continuous speech costs at most ~1.7 credits. Every 10 minutes the log shows the audio sent, estimated credits and remaining credits.
+- The model gives no word timings, so they are estimated from the audio; the beep gets an extra 0.3 s before and after the word.
 
 ### Vosk (old, lightweight engine)
 
-You can choose **Sansür → Tanıma motoru → Vosk** (download it under **Ayarlar → Modeli indir** (Settings → Download model), ~35 MB). It is very light, but the Turkish model's vocabulary **lacks** most common swear words, so it cannot recognise them even when it hears them. Only for PCs that cannot run Whisper.
+You can choose **Sansür → Tanıma motoru → Vosk** (download it under **Ayarlar → Modeli indir** (Settings → Download model), ~35 MB). It is very light, but the Turkish model's vocabulary **lacks** most common swear words, so it cannot recognise them even when it hears them. Only for PCs that can run neither Whisper nor EVREN.
 
 ### Game setting
 
-Run the game in **borderless window** (windowed fullscreen) mode. Exclusive fullscreen games may not be capturable with window capture; use **Ekranın tamamı** (Entire screen) instead.
+Borderless window (windowed fullscreen) mode is smoothest. If an exclusive fullscreen game gives no frames as a window, the program captures the game's monitor automatically (noted in the log). When you alt-tab out, the video holds the last frame; the desktop is not streamed. With two monitors, keep the stream view on the monitor without the game.
 
 ## TikTok LIVE Studio setup
 
@@ -116,17 +131,18 @@ The virtual cable and Live Studio add small delays of their own, so a 50–150 m
 
 - **Video is smooth only while the mouse moves**: when a game covers the screen, Windows stops redrawing it (especially on high refresh rate monitors). Keep **Görüntü → Akıcı yakalama** (Smooth capture) on (default): it puts an invisible 1-pixel window in each monitor's corner that keeps Windows drawing.
 - **The app closed / crashed**: Whisper runs in a separate process; if the GPU driver or Whisper crashes, the app stays open. The mic is muted for a moment for safety, Whisper restarts (after repeated GPU crashes it moves to the CPU) and the Log says `Whisper işlemi beklenmedik şekilde kapandı`. If the app itself still closes, the next launch shows why (including the Windows crash record) on the Log page. Send `jourcensored.log` and `cokme-*.txt` from **Log → Kayıt klasörünü aç**.
-- **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` (too late / partly too late)**: the word (or its start) was detected after it aired. Raise the delay to the recommended value shown in **Kayıt** (Log), or choose a faster Whisper model.
+- **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` (too late / partly too late)**: the word (or its start) was detected after it aired. Raise the delay to the recommended value on the **Tanıma hızı** (Recognition speed) card, or choose a faster Whisper model.
+- **EVREN stopped / Whisper (yedek) is running**: the log line `UYARI: EVREN durdu (...)` gives the reason (invalid key, no credits, unreachable 3 times in a row). Check your internet and credits, then **Durdur → Başlat**. With EVREN selected, Whisper runs only in this case; the two never run at the same time.
 - **A word is not caught**: turn on **Sansür → Duyulan konuşmayı Kayıt'a yaz** (Write heard speech to the log) and press Start. `Duyulan: ...` lines in the log show what Whisper heard (listed words in `[brackets]`). If the word is spelled differently, add that spelling or its root (with `*`) to the list. Speaking clearly at normal speed improves accuracy.
 - **Whisper does not start on the GPU** (log warns it runs on the CPU): the `tanı:` lines below show why (`devices = 1`: no GPU found; `Couldn't load dependency`: a file failed to load). Update your graphics driver. On the CPU use the **Hızlı** (Fast) model and 3000 ms delay.
 - **Beeps in the wrong place**: don't use very short roots (like `a*`). With Vosk, "only search for listed words" may mistake similar-sounding words for banned ones.
 - **Stream view is black**: if the game window closed, press **Yenile** (Refresh) on the **Görüntü** page and pick the source again. If the game is in exclusive fullscreen, switch to borderless window or use **Ekranın tamamı** (Entire screen).
 - **Live Studio shows the stream view black**: the window may be minimised; restore it. If it persists, move the window to a second monitor or in front of the game.
 - **No game audio**: set **Oyun sesi** (Game audio) to the device you hear the game on. The program sends **every sound** on that device (Discord, music, ...) to the stream.
-- **The game stutters**: lower **FPS** to 30 and **Çözünürlük** (Resolution) to 720p; choose the **Hızlı** (Fast) Whisper model.
-- **Video freezes on an AMD graphics card** (e.g. RX 9070 XT): on AMD cards the program automatically runs Whisper in a "compatibility mode" (noted in the log). If freezing continues, turn off **Sansür → Ekran kartını kullan** (Use graphics card) to run Whisper on the CPU (choose a smaller model), and send the `Görüntü ekran kartı:` and `UYARI` lines from the log. If no video arrives for 2 s, the program restarts the capture by itself.
+- **The game stutters / fps drops**: lower **FPS** to 30 and **Çözünürlük** (Resolution) to 720p; choose a smaller Whisper model or switch to **EVREN bulut** (uses no GPU). On the GPU, Whisper runs at lower priority than the game.
+- **Video freezes on an AMD graphics card** (e.g. RX 9070 XT): on AMD cards the program automatically runs Whisper in a "compatibility mode" (noted in the log). If freezing continues, turn off **Sansür → Ekran kartını kullan** (Use graphics card) to run Whisper on the CPU (choose a smaller model), and send the `Görüntü ekran kartı:` and `UYARI` lines from the log. If no video arrives for 2 s, the program restarts the capture by itself; repeated restarts back off (5 → 10 → 20 → 40 → 60 s) so the game doesn't stutter. On a FreeSync monitor, missed frames can't be counted (noted in the log). Most stable: EVREN cloud, or **Ekran kartını kullan** off.
 - **Delay**: at most 15000 ms. A long delay needs GPU memory; at start the program warns if it doesn't fit (lower FPS or resolution).
-- **Stream video stutters**: the stream view is drawn in step with the monitor refresh; set **FPS** to your stream's frame rate (TikTok is usually 30; for smoother video use 60 here and 60 fps in Live Studio). For fullscreen games try the **Ekranın tamamı** (Entire screen) source. Whisper shares the GPU with the game and the stream view: the largest model can make fps unsteady on a mid-range card; try the **Dengeli** (Balanced) model. The fps card on Home names the cause: *oyun az kare veriyor* (the game itself renders few frames) or *ekran kartı yetişmiyor* (the GPU cannot keep up: use a smaller model or turn off **Ekran kartını kullan**). Keeping the stream view on a second monitor rather than the game's monitor also helps. On the GPU, Whisper paces itself after its first measurement (about once a second with the largest model) and leaves ~40% of the card to the game; the log shows a "Whisper 1,0 sn'de bir dinliyor" line.
+- **Stream video stutters**: the stream view is drawn in step with the monitor refresh; set **FPS** to your stream's frame rate (TikTok is usually 30; for smoother video use 60 here and 60 fps in Live Studio). For fullscreen games try the **Ekranın tamamı** (Entire screen) source. Whisper shares the GPU with the game and the stream view: the largest model can make fps unsteady on a mid-range card; try the **Dengeli** (Balanced) model. The fps card on Home names the cause: *oyun az kare veriyor* (the game itself renders few frames) or *ekran kartı yetişmiyor* (the GPU cannot keep up: use a smaller model or turn off **Ekran kartını kullan**). Keeping the stream view on a second monitor rather than the game's monitor also helps. On the GPU, Whisper paces itself after its first measurement (about once a second with the largest model) and leaves at least half of the card to the game; the log shows a "Whisper 1,0 sn'de bir dinliyor" line.
 
 ## Development
 
@@ -151,10 +167,10 @@ src/
     Update/               version check
     Video/                frame scheduling, GPU memory, monitor/window selection
     Vosk/                 Vosk model and grammar helpers
-    Whisper/              sliding window, word timing, Whisper process protocol
+    Whisper/              sliding window, word timing (incl. estimating from text), WAV encoding, speed tracking, Whisper process protocol
     Words/                banned/allowed word lists
-  JourCensored/           the Windows app (NAudio, Whisper.net + Vulkan, Vosk, Windows.Graphics.Capture, Direct3D 11, WinForms)
-    Audio/                audio capture, Whisper/Vosk recognisers, separate Whisper process
+  JourCensored/           the Windows app (NAudio, Whisper.net + Vulkan, Vosk, EVREN HTTP, Windows.Graphics.Capture, Direct3D 11, WinForms)
+    Audio/                audio capture, Whisper/Vosk/EVREN recognisers, separate Whisper process, key encryption
     Video/                capture, delayed video and the stream view window
     UI/                   main window (MainForm.*.cs parts), wizard, theme
       Controls/           custom controls
