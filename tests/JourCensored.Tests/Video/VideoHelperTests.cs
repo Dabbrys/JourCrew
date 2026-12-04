@@ -85,4 +85,14 @@ public class VideoHelperTests
         var mons = new[] { (Left: 0, Top: 0, Right: 2560, Bottom: 1440), (Left: 2560, Top: 300, Right: 4480, Bottom: 1380) };
         Assert.Equal((4479, 300), WindowPlacement.Peek(mons));
     }
+
+    [Fact]
+    public void Fullscreen_CoversWholeMonitorOnly()
+    {
+        var right = (1920, 0, 3840, 1080); // ikinci monitör
+        Assert.True(FullscreenCheck.Covers((1920, 0, 3840, 1080), right));   // kenarlıksız tam ekran
+        Assert.True(FullscreenCheck.Covers((1912, -8, 3848, 1088), right));  // kenarları taşan
+        Assert.False(FullscreenCheck.Covers((1912, -8, 3848, 1040), right)); // görev çubuğu görünür (büyütülmüş pencere)
+        Assert.False(FullscreenCheck.Covers((0, 0, 1920, 1080), right));     // öbür monitörde
+    }
 }

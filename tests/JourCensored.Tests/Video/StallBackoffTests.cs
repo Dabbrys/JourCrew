@@ -36,4 +36,15 @@ public class StallBackoffTests
         b.Restarted(200);
         Assert.Equal(StallBackoff.FirstSec, b.WaitSec);
     }
+
+    [Fact]
+    public void StreakCountsRestartsInARow()
+    {
+        var b = new StallBackoff();
+        b.Restarted(0);
+        b.Restarted(5);
+        Assert.Equal(2, b.Streak);
+        b.ShouldRestart(5 + StallBackoff.ForgetSec + 1);
+        Assert.Equal(0, b.Streak);
+    }
 }

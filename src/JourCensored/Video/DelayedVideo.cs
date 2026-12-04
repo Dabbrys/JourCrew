@@ -60,6 +60,9 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     private StallBackoff _backoff = new(); // yalnız çizim iş parçacığı; kaynak değişince yenilenir
     private volatile bool _newSource;
     private IntPtr _srcHwnd; // pencere kaynağıysa penceresi, ekransa 0
+    private IntPtr _gameHwnd; // tam ekran yedeği: oyunun ekranı yakalanıyorken oyun penceresi, yoksa 0
+    private string? _srcDevice; // ekran kaynağıysa monitör adı (\\.\DISPLAY1)
+    private long _lastModeCheck;
     private int _restarting;
     private int _restarts;
     private long _lastStallLog;
@@ -221,18 +224,52 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     }
 
     /// <summary>Hazırlanmış kaynak: pencere veya monitör (Windows ekran yakalaması).</summary>
-    private sealed record Source(GraphicsCaptureItem Item, int Width, int Height, string Name, IntPtr Hwnd);
+    /// <param name="Hwnd">Pencere kaynağıysa penceresi.</param>
+    /// <param name="Game">Tam ekran yedeğinde ekranı yakalanan oyunun penceresi.</param>
+    /// <param name="Device">Ekran kaynağıysa monitör adı.</param>
+    private sealed record Source(GraphicsCaptureItem Item, int Width, int Height, string Name, IntPtr Hwnd,
+                                 IntPtr Game = default, string? Device = null);
 
     private static Source Prepare(string target)
     {
         // Eski "Oyun yakalama" (masaüstü çoğaltma) bazı sürücülerde Windows içinde çöküyordu (DuplicateOutput1,
         // erişim ihlali; .NET yakalayamaz). Aynı ekran artık Windows ekran yakalamasıyla alınır.
         if (target.StartsWith("game:", StringComparison.Ordinal)) target = "monitor:" + target["game:".Length..];
-        var (item, hwnd) = CreateItem(target);
-        return new Source(item, item.Size.Width, item.Size.Height, item.DisplayName, hwnd);
+        var (item, hwnd, device) = CreateItem(target);
+        return new Source(item, item.Size.Width, item.Size.Height, item.DisplayName, hwnd, Device: device);
     }
 
-    private static (GraphicsCaptureItem, IntPtr) CreateItem(string target)
+    /// <summary>
+    /// Tam ekran oyun pencere olarak kare vermiyorsa (gerçek tam ekran, ör. Rocket League) oyunun
+    /// bulunduğu monitör yakalanır. Oyun önde değilken kareler alınmaz: masaüstü yayına gitmez.
+    /// </summary>
+    private static Source ScreenOf(Source window)
+    {
+        var item = D3D.ItemForMonitor(MonitorFromWindow(window.Hwnd, 2 /* MONITOR_DEFAULTTONEAREST */));
+        return new Source(item, item.Size.Width, item.Size.Height, window.Name + " (tam ekran: monitörü)", IntPtr.Zero,
+                          Game: window.Hwnd, Device: Screen.FromHandle(window.Hwnd).DeviceName);
+    }
+
+    private static bool IsFullscreen(IntPtr hwnd)
+    {
+        if (!GetWindowRect(hwnd, out var r)) return false;
+        var m = Screen.FromHandle(hwnd).Bounds;
+        return FullscreenCheck.Covers((r.Left, r.Top, r.Right, r.Bottom), (m.Left, m.Top, m.Right, m.Bottom));
+    }
+
+    /// <summary>Yakalanan oyunun/ekranın monitörü ("akıcı yakalama" noktası buraya konur); bilinmiyorsa null.</summary>
+    public Rectangle? SourceScreen
+    {
+        get
+        {
+            var h = _gameHwnd != IntPtr.Zero ? _gameHwnd : _srcHwnd;
+            if (h != IntPtr.Zero) return IsWindow(h) ? Screen.FromHandle(h).Bounds : null;
+            var d = _srcDevice;
+            return Screen.AllScreens.FirstOrDefault(x => x.DeviceName == d)?.Bounds;
+        }
+    }
+
+    private static (GraphicsCaptureItem, IntPtr, string?) CreateItem(string target)
     {
         if (target.StartsWith("monitor:", StringComparison.Ordinal))
         {
@@ -240,7 +277,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             var mons = CaptureTargets.Monitors();
             int idx = MonitorTarget.Resolve(mons.Select(m => m.Name).ToList(), name);
             if (idx < 0) throw new InvalidOperationException($"Ekran bulunamadı: {name}. Görüntü sekmesinde Yenile'ye basıp yeniden seçin.");
-            return (D3D.ItemForMonitor(mons[idx].Handle), IntPtr.Zero);
+            return (D3D.ItemForMonitor(mons[idx].Handle), IntPtr.Zero, mons[idx].Name);
         }
         if (target.StartsWith("window:", StringComparison.Ordinal))
         {
@@ -248,7 +285,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             var hwnd = CaptureTargets.FindWindow(title);
             if (hwnd == IntPtr.Zero)
                 throw new InvalidOperationException($"Pencere bulunamadı: '{title}'. Oyunu açıp Görüntü sekmesinde Yenile'ye basın.");
-            return (D3D.ItemForWindow(hwnd), hwnd);
+            return (D3D.ItemForWindow(hwnd), hwnd, null);
         }
         throw new InvalidOperationException("Görüntü kaynağı seçilmedi. Görüntü sekmesinden oyun penceresini seçin.");
     }
@@ -414,6 +451,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         var item = src.Item;
         _item = item;
         _srcHwnd = src.Hwnd;
+        _gameHwnd = src.Game;
+        _srcDevice = src.Device;
         _poolSize = item.Size;
         _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice!, DirectXPixelFormat.B8G8R8A8UIntNormalized, PoolBuffers, _poolSize);
         _pool.FrameArrived += OnFrame;
@@ -443,6 +482,8 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         {
             using var frame = pool.TryGetNextFrame();
             if (frame is null || !_running || !ReferenceEquals(pool, _pool)) return; // eski kaynağın son kareleri
+            // Tam ekran yedeği: oyun önde değilse (alt-tab) ekranı yayına verme; görüntü son karede donar.
+            if (_gameHwnd != IntPtr.Zero && GetForegroundWindow() != _gameHwnd) return;
             var size = frame.ContentSize;
             if (size.Width <= 0 || size.Height <= 0) return;
             if (size.Width != _poolSize.Width || size.Height != _poolSize.Height)
@@ -529,17 +570,72 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// </summary>
     private void WatchForStall(long now, long freq)
     {
-        long last = Interlocked.Read(ref _lastFrameTicks);
         // Kaynak pencere kapandıysa yeniden kurmak boşuna (yalnız "bulunamadı" uyarısı üretir).
-        if (_sourceClosedAt >= 0 || last == 0 || now - last < 2 * freq) return;
+        if (_sourceClosedAt >= 0) return;
+        var game = _gameHwnd;
+        if (game != IntPtr.Zero)
+        {
+            if (!IsWindow(game))
+            {
+                _sourceClosedAt = now;
+                _log("UYARI: Yakalanan oyun kapandı. Görüntü sekmesinden yeni kaynak seçin.");
+                return;
+            }
+            if (GetForegroundWindow() != game)
+            {
+                Interlocked.Exchange(ref _lastFrameTicks, now); // bilerek donuk: takılma sayılmasın
+                return;
+            }
+            if (now - _lastModeCheck > freq)
+            {
+                _lastModeCheck = now;
+                if (!IsFullscreen(game))
+                {
+                    QueueRestart(() => Prepare(_currentTarget), "Oyun tam ekrandan çıktı; yeniden oyun penceresi yakalanıyor.");
+                    return;
+                }
+            }
+        }
+        long last = Interlocked.Read(ref _lastFrameTicks);
+        if (last == 0 || now - last < 2 * freq) return;
         // Simge durumuna küçültülmüş pencere hiç kare vermez; yeniden kurmak yalnız oyunu takıltır.
         if (_srcHwnd != IntPtr.Zero && IsIconic(_srcHwnd)) return;
         double sec = now / (double)freq;
         if (_newSource) { _newSource = false; _backoff = new(); }
         if (Volatile.Read(ref _restarting) != 0 || !_backoff.ShouldRestart(sec)) return;
-        Interlocked.Exchange(ref _restarting, 1);
         _backoff.Restarted(sec);
+        // İkinci kez de kare gelmiyorsa ve oyun tam ekransa pencere yakalama işe yaramıyor: monitörünü yakala.
+        var hwnd = _srcHwnd;
+        Source OnScreen()
+        {
+            var src = Prepare(_currentTarget);
+            return src.Hwnd == IntPtr.Zero ? src : ScreenOf(src);
+        }
+        if (_backoff.Streak >= 2 && hwnd != IntPtr.Zero && IsFullscreen(hwnd))
+        {
+            QueueRestart(OnScreen, "Oyun tam ekranda; pencere olarak görüntü vermiyor. Oyunun monitörü yakalanıyor " +
+               "(oyundan çıkınca görüntü donar, masaüstü yayına gitmez). En akıcısı için oyunu Kenarlıksız modda açın.");
+            return;
+        }
         double nextWait = _backoff.WaitSec;
+        // Yedekteyken monitörde kalınır; pencereye dönmek yine kare vermezdi.
+        QueueRestart(game != IntPtr.Zero ? OnScreen : () => Prepare(_currentTarget), null, () =>
+        {
+            int n = Interlocked.Increment(ref _restarts);
+            long t = Stopwatch.GetTimestamp();
+            if (n == 1 || t - _lastStallLog > 60 * freq)
+            {
+                _lastStallLog = t;
+                _log($"UYARI: Görüntü 2 sn'dir gelmiyordu; yakalama yeniden başlatıldı (toplam {n}; tekrar gerekirse en erken {nextWait:0} sn sonra). " +
+                     "Sık oluyorsa: oyunu Kenarlıksız/Pencereli modda açın veya ekran kartı aşırı yüklüyse Whisper modelini küçültün.");
+            }
+        });
+    }
+
+    /// <summary>Yakalamayı arka planda (çizimi bekletmeden) verilen kaynakla yeniden kurar.</summary>
+    private void QueueRestart(Func<Source> make, string? message, Action? after = null)
+    {
+        if (Interlocked.CompareExchange(ref _restarting, 1, 0) != 0) return;
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
@@ -547,18 +643,12 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                 lock (_captureLock)
                 {
                     if (!_running) return;
+                    var src = make(); // bulunamazsa eski yakalama sürer
                     StopCapture();
-                    StartCapture(Prepare(_currentTarget));
+                    StartCapture(src);
                 }
-                int n = Interlocked.Increment(ref _restarts);
-                long t = Stopwatch.GetTimestamp();
-                if (n == 1 || t - _lastStallLog > 60 * freq)
-                {
-                    _lastStallLog = t;
-                    _log($"UYARI: Görüntü 2 sn'dir gelmiyordu; yakalama yeniden başlatıldı (toplam {n}; tekrar gerekirse en erken {nextWait:0} sn sonra). " +
-                         "Sık oluyorsa: oyunu Kenarlıksız/Pencereli modda açın (tam ekranda Windows görüntüyü veremiyor) " +
-                         "veya ekran kartı aşırı yüklüyse Whisper modelini küçültün.");
-                }
+                if (message is not null) _log(message);
+                after?.Invoke();
             }
             catch (Exception e)
             {
@@ -572,6 +662,11 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     }
 
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out WinRect rect);
+    [StructLayout(LayoutKind.Sequential)] private struct WinRect { public int Left, Top, Right, Bottom; }
     [DllImport("kernel32.dll")] private static extern uint WaitForSingleObjectEx(IntPtr handle, uint ms, bool alertable);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     private const int DxgiStatusOccluded = 0x087A0001;
