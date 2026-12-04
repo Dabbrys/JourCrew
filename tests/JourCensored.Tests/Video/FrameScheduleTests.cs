@@ -44,6 +44,24 @@ public class FrameScheduleTests
         Assert.InRange(accepted, 29, 31);
     }
 
+    // 60 fps oyun, 240 Hz ekran: Windows kareleri vsync adımında (4,17 ms) erken/geç verir.
+    // Hedef de 60 fps iken hiçbir kare "erken" sayılıp atılmamalı (yayında kare atlaması).
+    [Fact]
+    public void Schedule_KeepsAllFramesOfJitteryEqualRateSource()
+    {
+        const double vsync = 1_000_000.0 / 240;
+        var s = new FrameSchedule(FrameSchedule.Capacity(60, 1500), 60, 1_000_000);
+        var rnd = new Random(7);
+        int accepted = 0;
+        for (int i = 0; i < 600; i++) // 10 sn
+        {
+            int jitter = rnd.Next(-1, 3); // bir vsync erken … iki vsync geç
+            long t = (long)((i * 4 + jitter + 1) * vsync);
+            if (s.BeginWrite(t) is int k) { s.EndWrite(k, t); accepted++; }
+        }
+        Assert.Equal(600, accepted);
+    }
+
     [Fact]
     public void Schedule_NeverShowsSlotBeingWritten()
     {
