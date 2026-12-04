@@ -231,7 +231,8 @@ public sealed partial class MainForm
         _muteBtn.Text = MuteText(muted);
         _muteBtn.Kind = muted ? RoundButton.Style.Alert : RoundButton.Style.Secondary;
         SetLiveStatus(muted);
-        if (!Visible) _tray.ShowBalloonTip(1500, "Jour Censored", muted ? "Mikrofon susturuldu" : "Mikrofon açıldı", ToolTipIcon.Info);
+        // Balon bildirimi yok: Windows bildirim sesi çalar (oyun sesi cihazından yayına da gider).
+        _tray.Text = muted ? "Jour Censored — SUSTURULDU" : "Jour Censored — YAYINDA";
     }
 
     private string MuteText(bool muted) =>
