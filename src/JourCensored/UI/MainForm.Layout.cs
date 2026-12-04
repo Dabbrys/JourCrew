@@ -247,10 +247,13 @@ public sealed partial class MainForm
                                                          "ses dakikası başına kredi harcar (hafta içi 09–18 arası 2 katı). EVREN'e ulaşılamazsa yerel Whisper'a geçilir."));
         _wModelRowLbl = Row(san, "Whisper modeli", _wModel);
         Row(san, "", _wGpu);
+        Row(san, "", _censorGame, Hint("Hoparlörden gelen konuşmaları da tanır ve yayında bip'ler; siz normal duyarsınız. Ses sayfasında \"Oyun sesi\" açık olmalı.\n" +
+                                       "İkinci bir tanıyıcı çalışır: Whisper'da ekran kartı yükü, EVREN'de kredi yaklaşık iki katına çıkar. Müzik ve efektlerde yanlış bip olabilir."));
         Row(san, "", _logTranscript);
         Row(san, "", Flow(_wModelLbl, _wModelBtn, _wModelBar));
         Row(san, "", Hint("Yayın başlayınca tanıma hızı (Whisper ya da EVREN) ölçülür; önerilen en düşük gecikme Ana Sayfa'da\n" +
                           "\"Tanıma hızı\" kartında ve Kayıt'ta görünür. Gecikmeyi (Ses sayfası) en az bu değere ayarlayın."));
+        _gameOn.CheckedChanged += (_, _) => _censorGame.Enabled = _gameOn.Checked; // hoparlör sesi yayına gitmiyorsa sansürü de yok
         _engine.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModel.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModelBtn.Click += async (_, _) => await DownloadWhisperModel();

@@ -31,6 +31,7 @@ public sealed partial class MainForm
         _wModel.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, _cfg.WhisperModel));
         _wGpu.Checked = _cfg.WhisperGpu;
         _logTranscript.Checked = _cfg.LogTranscript;
+        _censorGame.Checked = _cfg.CensorGameAudio;
         foreach (var (action, _) in HotkeyActions)
         {
             var key = HotkeyOf(_cfg, action);
@@ -72,6 +73,7 @@ public sealed partial class MainForm
         c.WhisperModel = SelectedWhisperModel;
         c.WhisperGpu = _wGpu.Checked;
         c.LogTranscript = _logTranscript.Checked;
+        c.CensorGameAudio = _censorGame.Checked;
         foreach (var (action, _) in HotkeyActions) SetHotkey(c, action, (_hkBoxes[action].Tag as string ?? "").Trim());
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;

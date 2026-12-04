@@ -126,6 +126,7 @@ public sealed partial class MainForm : Form
     private readonly CheckBox _grammar = new() { Text = "Vosk: yalnızca listedeki kelimeleri ara (önerilen)", AutoSize = true };
     private readonly ComboBox _engine = Combo();
     private readonly TextBox _evrenKey = new() { Width = 420, UseSystemPasswordChar = true, PlaceholderText = "EVREN panelindeki API anahtarını yapıştırın" };
+    private readonly CheckBox _censorGame = new() { Text = "Hoparlör sesini de sansürle (oyun, Discord, müzik)", AutoSize = true };
     private readonly CheckBox _logTranscript = new() { Text = "Duyulan konuşmayı Kayıt'a yaz (sorun giderme: kelime neden yakalanmadı?)", AutoSize = true };
     private readonly ComboBox _wModel = Combo();
     private readonly CheckBox _wGpu = new() { Text = "Ekran kartını kullan (NVIDIA, AMD, Intel; Vulkan)", AutoSize = true };

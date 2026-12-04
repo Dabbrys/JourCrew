@@ -58,7 +58,7 @@ public sealed partial class MainForm
             "whisper" => $"Whisper {SelectedWhisperModel}, {(_wGpu.Checked ? "ekran kartı" : "işlemci")}",
             "evren" => "EVREN bulut",
             _ => "Vosk",
-        } + $", kaynak {_cfg.CaptureTarget})");
+        } + (_censorGame.Checked && _gameOn.Checked ? " + hoparlör" : "") + $", kaynak {_cfg.CaptureTarget})");
         _startBtn.Enabled = false;
         _status.Set("Başlatılıyor…", StatusPill.State.Busy);
         _asrMs = _asrRecMs = null;

@@ -18,6 +18,16 @@ public class ConfigTests
         Assert.Equal("CABLE Input", cfg.OutputDevice);
         Assert.True(cfg.GameAudio);
         Assert.True(cfg.HomeAfterSave);
+        Assert.False(cfg.CensorGameAudio); // ek yük/kredi: kullanıcı açar
+    }
+
+    [Fact]
+    public void Config_CensorGameAudioRoundTrips()
+    {
+        var path = TempPath();
+        new AppConfig { CensorGameAudio = true }.Save(path);
+        Assert.Contains("\"censor_game_audio\": true", File.ReadAllText(path));
+        Assert.True(AppConfig.Load(path).Config.CensorGameAudio);
     }
 
     [Fact]

@@ -51,6 +51,9 @@ public sealed class AppConfig
     /// <summary>Sorun giderme: Whisper'ın duyduğu her şeyi Kayıt sekmesine yaz.</summary>
     [JsonPropertyName("log_transcript")] public bool LogTranscript { get; set; }
 
+    /// <summary>Hoparlör sesini (oyun, Discord, müzik) de tanıyıp sansürle; ikinci bir tanıyıcı çalışır.</summary>
+    [JsonPropertyName("censor_game_audio")] public bool CensorGameAudio { get; set; }
+
     public static readonly string[] WhisperModels =
         { "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3-turbo-q8", "large-v3" };
 
