@@ -17,6 +17,16 @@ public class ConfigTests
         Assert.Equal("F9", cfg.PanicHotkey);
         Assert.Equal("CABLE Input", cfg.OutputDevice);
         Assert.True(cfg.GameAudio);
+        Assert.True(cfg.HomeAfterSave);
+    }
+
+    [Fact]
+    public void Config_HomeAfterSaveRoundTrips()
+    {
+        var path = TempPath();
+        new AppConfig { HomeAfterSave = false }.Save(path);
+        Assert.Contains("\"home_after_save\": false", File.ReadAllText(path));
+        Assert.False(AppConfig.Load(path).Config.HomeAfterSave);
     }
 
     [Fact]

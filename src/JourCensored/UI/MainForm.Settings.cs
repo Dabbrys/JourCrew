@@ -38,6 +38,7 @@ public sealed partial class MainForm
         _autoStart.Checked = _cfg.AutoStart;
         _toTray.Checked = _cfg.CloseToTray;
         _checkUpdates.Checked = _cfg.CheckUpdates;
+        _homeAfterSave.Checked = _cfg.HomeAfterSave;
         try { _winStart.Checked = AutoStart.IsEnabled(); } catch { _winStart.Enabled = false; }
     }
 
@@ -72,6 +73,7 @@ public sealed partial class MainForm
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;
         c.CheckUpdates = _checkUpdates.Checked;
+        c.HomeAfterSave = _homeAfterSave.Checked;
         c.Clamp();
         return c;
     }
@@ -111,6 +113,7 @@ public sealed partial class MainForm
         {
             if (_audio is null) _status.Set("Ayarlar kaydedildi", StatusPill.State.Idle);
             else Log("Ayarlar kaydedildi. Gecikme ve kaynak hemen geçerli; diğer değişiklikler için Durdur → Başlat yapın.");
+            if (_cfg.HomeAfterSave && _page != PHome) ShowPage(PHome);
         }
         return true;
     }
@@ -138,7 +141,7 @@ public sealed partial class MainForm
         _cableWarn.Visible = _cableLink.Visible = !hasCable;
         _hasCable = hasCable;
         UpdateDashboard();
-        if (!hasCable) Log("UYARI: VB-Audio Virtual Cable bulunamadı. Genel sekmesindeki bağlantıdan kurun.");
+        if (!hasCable) Log("UYARI: VB-Audio Virtual Cable bulunamadı. Ses sayfasındaki bağlantıdan kurun.");
     }
 
     private bool _loadingSources;
