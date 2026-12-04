@@ -24,7 +24,7 @@ public sealed class EvrenSpotter : ISpotter
     private readonly SlidingWindow _window = new(Rate, WindowSec);
     private readonly WordFileWatcher _watcher;
     private readonly HitDeduper _dedup = new(0.6); // tahmini zamanlar parçadan parçaya oynar
-    private readonly SpeedTracker _speed = new();
+    private readonly SpeedTracker _speed = new(warmup: 1, minSamples: 2); // hız kartı birkaç saniyede dolsun
     private readonly Action<string, double, double> _onHit;
     private readonly Action<string> _log;
     private readonly bool _logTranscript;
@@ -222,7 +222,7 @@ public sealed class EvrenSpotter : ISpotter
         if (_speed.Add(sec) is not double median) return;
         int rec = LatencyBudget.RecommendedDelayMs(StepSec * 1000, median * 1000);
         // Ana sayfadaki "Tanıma hızı" kartı bu satırı okur (Whisper ile aynı biçim).
-        _log($"EVREN pencere başına {median * 1000:0} ms ({Description}). Önerilen en düşük gecikme: {rec} ms.");
+        _log($"EVREN istek başına {median * 1000:0} ms ({Description}). Önerilen en düşük gecikme: {rec} ms.");
     }
 
     /// <summary>Gönderilen ses süresi ve tahmini kredi: 10 dk'da bir kayda.</summary>

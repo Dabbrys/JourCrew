@@ -84,12 +84,15 @@ public sealed partial class MainForm : Form
     private readonly TrackBar _qDelay = new() { Minimum = 3, Maximum = AppConfig.MaxDelayMs / 100, TickStyle = TickStyle.None, AutoSize = false, Height = 30, Dock = DockStyle.Top };
     private readonly Label _qDelayVal = new() { AutoSize = true, Font = Theme.Mono, ForeColor = Theme.Muted, Anchor = AnchorStyles.Right };
     private readonly RoundButton[] _qSounds = { new(RoundButton.Style.Segment) { Text = "Bip" }, new(RoundButton.Style.Segment) { Text = "Sessiz" }, new(RoundButton.Style.Segment) { Text = "Dosya" } };
+    private readonly ComboBox _qEngine = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private Label _qModelLbl = null!, _wModelRowLbl = null!, _evrenKeyLbl = null!;
     private readonly ComboBox _qModel = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly ComboBox _qSource = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private bool _syncing;
 
     // Ana sayfa için toplanan durum
     private int? _asrMs, _asrRecMs;
+    private string? _asrName; // çalışan tanıma motoru (kayıttan); null: başlamadı
     private DateTime? _lastBeepAt;
     private bool _hasCable = true;
     private int _wordCount, _lastBeeps;
