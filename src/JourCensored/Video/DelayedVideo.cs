@@ -94,6 +94,22 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// <summary>Yayın Görüntüsü penceresine saniyede çizilen kare (Live Studio'nun alabileceği en fazla).</summary>
     public double RenderFps { get; private set; }
 
+    /// <summary>Yayın Görüntüsü penceresi örtülü (Windows çizmiyor); vsync yerine zamanlayıcıyla çizilir.</summary>
+    public bool Occluded { get; private set; }
+
+    /// <summary>
+    /// Yakalanan oyun penceresi odakta değil (ör. öbür monitördeki Live Studio'ya tıklandı). Çoğu oyun
+    /// odak kaybedince kendi fps'ini 20–30'a sınırlar; yayına giden fps de düşer.
+    /// </summary>
+    public bool SourceUnfocused
+    {
+        get
+        {
+            var src = _gameHwnd != IntPtr.Zero ? _gameHwnd : _srcHwnd;
+            return src != IntPtr.Zero && GetForegroundWindow() != src;
+        }
+    }
+
     /// <summary>Yayın Görüntüsü penceresinin bulunduğu monitörün yenileme hızı (Windows ayarından; yoksa kare istatistiğinden; bilinmiyorsa 0).</summary>
     public double MonitorHz => _displayHz > 0 ? _displayHz : _vsync.MonitorHz;
 
@@ -667,7 +683,6 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out WinRect rect);
     [StructLayout(LayoutKind.Sequential)] private struct WinRect { public int Left, Top, Right, Bottom; }
-    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObjectEx(IntPtr handle, uint ms, bool alertable);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     private const int DxgiStatusOccluded = 0x087A0001;
 
@@ -682,6 +697,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     {
         var mmcss = Mmcss.Join("Games");
         timeBeginPeriod(1);
+        using var sleeper = new PreciseSleep();
         try
         {
             long freq = Stopwatch.Frequency;
@@ -698,7 +714,7 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
             {
                 // En fazla ~2 kare bekle: Windows pencereyi çizmiyorsa (ör. ekran dışında) 100 ms beklemek
                 // görüntüyü 10 fps'e düşürüyordu.
-                if (_frameWaitable != IntPtr.Zero) WaitForSingleObjectEx(_frameWaitable, (uint)(2 * fallbackMs + 1), true);
+                if (_frameWaitable != IntPtr.Zero) sleeper.Wait(_frameWaitable, 2 * fallbackMs + 1);
                 if (!_running) break;
                 long now = Stopwatch.GetTimestamp();
                 double audioMs = _audioDelayMs?.Invoke() ?? _cfg.DelayMs;
@@ -734,7 +750,10 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
                     interval = VsyncCounter.SyncInterval(_displayHz > 0 ? _displayHz : _vsync.MonitorHz, _cfg.Fps);
                 }
                 // Görünmüyorsa (ör. tam ekran başka uygulama) vsync beklemez: boşa dönmesin.
-                if (hr.Code == DxgiStatusOccluded || _frameWaitable == IntPtr.Zero) Thread.Sleep(fallbackMs);
+                // Hassas bekleme: Thread.Sleep örtülü pencerede 15,6 ms'ye yuvarlanıp fps'i yarıya indiriyordu.
+                bool occluded = hr.Code == DxgiStatusOccluded;
+                Occluded = occluded;
+                if (occluded || _frameWaitable == IntPtr.Zero) sleeper.Sleep(1000.0 / _cfg.Fps);
             }
         }
         catch (Exception e)

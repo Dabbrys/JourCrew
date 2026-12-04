@@ -63,6 +63,7 @@ public sealed partial class MainForm
         _status.Set("Başlatılıyor…", StatusPill.State.Busy);
         _asrMs = _asrRecMs = null;
         _asrName = null;
+        _unfocusedWarned = false;
         _lastBeeps = 0;
         _lastBeepAt = null;
         if (!quiet) ShowPage(PHome);
