@@ -265,8 +265,10 @@ public sealed class RemoteWhisperSpotter : ISpotter
             KillOnClose.Add(_p);
             // Normal öncelik: düşük öncelikte oyun işlemciyi doldurunca Whisper'ın ekran kartını besleyen
             // iş parçacıkları sıra bekliyordu (pencere başına 0,6 sn yerine 4,9 sn). Ekran kartını oyuna
-            // bırakmayı adım ayarı (WhisperPacing), Yayın Görüntüsü'nü ise kendi GPU önceliği korur.
+            // bırakmayı adım ayarı (WhisperPacing) ve aşağıdaki düşük ekran kartı önceliği sağlar.
             try { _p.PriorityClass = ProcessPriorityClass.Normal; } catch { }
+            if (gpu && !GpuPriority.Lower(_p.Handle))
+                owner._log("UYARI: Whisper'ın ekran kartı önceliği düşürülemedi; oyun yükünde fps düşebilir.");
             _stdin = _p.StandardInput.BaseStream;
             _p.BeginOutputReadLine();
             _p.BeginErrorReadLine();

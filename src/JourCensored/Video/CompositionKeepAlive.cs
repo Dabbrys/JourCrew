@@ -6,28 +6,37 @@ namespace JourCensored.Video;
 /// fare hareketi DWM'yi uyandırınca düzelir (kullanıcıda 180 Hz monitörde görüldü). Bu sınıf her
 /// monitörün köşesine görünmez, tıklanmaz, 1 piksellik bir pencere koyup saniyede ~60 kez değiştirir:
 /// DWM fare hareket ediyormuş gibi sürekli çizer.
+/// Nokta yalnız yakalanan oyunun/ekranın monitörüne konur (saniyede bir yeniden bakılır): öbür
+/// monitördeki pencereler (çift monitör) gereksiz yere yeniden çizilmez, ekran kartı yorulmaz.
 /// </summary>
 internal sealed class CompositionKeepAlive : IDisposable
 {
     private readonly List<Dot> _dots = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
     private bool _phase;
+    private int _ticks;
 
     /// <summary>Arayüz iş parçacığından çağrılmalı.</summary>
-    public CompositionKeepAlive()
+    /// <param name="area">Yakalanan monitör; bilinmiyorsa null (ana monitör).</param>
+    public CompositionKeepAlive(Func<Rectangle?> area)
     {
-        foreach (var s in Screen.AllScreens)
-        {
-            var d = new Dot(s.Bounds.Location);
-            d.Show();
-            _dots.Add(d);
-        }
+        Point Where() => (Safe(area) ?? Screen.PrimaryScreen?.Bounds ?? Rectangle.Empty).Location;
+        var d = new Dot(Where());
+        d.Show();
+        _dots.Add(d);
         _timer.Tick += (_, _) =>
         {
             _phase = !_phase;
-            foreach (var d in _dots) d.Flip(_phase);
+            foreach (var x in _dots) x.Flip(_phase);
+            if (++_ticks % 64 == 0) foreach (var x in _dots) x.MoveTo(Where()); // oyun başka monitöre geçtiyse
         };
         _timer.Start();
+    }
+
+    private static Rectangle? Safe(Func<Rectangle?> area)
+    {
+        try { return area(); }
+        catch { return null; } // pencere tam o an kapandı
     }
 
     public void Dispose()
@@ -45,7 +54,7 @@ internal sealed class CompositionKeepAlive : IDisposable
 
     private sealed class Dot : Form
     {
-        private readonly Point _at;
+        private Point _at;
         public bool AllowClose { get; set; }
 
         public Dot(Point at)
@@ -78,6 +87,13 @@ internal sealed class CompositionKeepAlive : IDisposable
             base.OnHandleCreated(e);
             const uint NoActivate = 0x0010;
             SetWindowPos(Handle, new IntPtr(-1) /* HWND_TOPMOST */, _at.X, _at.Y, 1, 1, NoActivate);
+        }
+
+        public void MoveTo(Point at)
+        {
+            if (IsDisposed || at == _at) return;
+            _at = at;
+            SetWindowPos(Handle, new IntPtr(-1), at.X, at.Y, 1, 1, 0x0010 /* NOACTIVATE */);
         }
 
         public void Flip(bool phase)

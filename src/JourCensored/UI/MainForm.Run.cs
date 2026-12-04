@@ -120,7 +120,7 @@ public sealed partial class MainForm
         SetProcessPriority(System.Diagnostics.ProcessPriorityClass.AboveNormal);
         if (cfg.KeepComposition)
         {
-            try { _keepAlive = new Video.CompositionKeepAlive(); }
+            try { _keepAlive = new Video.CompositionKeepAlive(() => video.SourceScreen); }
             catch (Exception e) { Log($"UYARI: Akıcı yakalama açılamadı: {e.Message}"); }
         }
         _lastFpsLog = DateTime.Now;

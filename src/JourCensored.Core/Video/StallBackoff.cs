@@ -12,6 +12,9 @@ public sealed class StallBackoff
     private int _streak;
     private double _last = double.NegativeInfinity;
 
+    /// <summary>Arka arkaya (arada uzun sorunsuz dönem olmadan) kaç kez yeniden kuruldu.</summary>
+    public int Streak => _streak;
+
     /// <summary>Son yeniden kurmadan sonra beklenecek süre.</summary>
     public double WaitSec => Math.Min(FirstSec * Math.Pow(2, Math.Max(0, _streak - 1)), MaxSec);
 
