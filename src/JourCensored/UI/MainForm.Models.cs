@@ -1,15 +1,21 @@
+using JourCensored.Audio;
 namespace JourCensored.UI;
 public sealed partial class MainForm
 {
     // ------------------------------------------------------------------ Whisper
-    private string SelectedEngine => _engine.SelectedIndex == 1 ? "vosk" : "whisper";
+    private string SelectedEngine => _engine.SelectedIndex switch { 1 => "vosk", 2 => "evren", _ => "whisper" };
+    private static int EngineIndex(string engine) => engine switch { "vosk" => 1, "evren" => 2, _ => 0 };
+    private bool HasEvrenKey => SecretStore.Unprotect(_cfg.EvrenKey).Length > 0 || _evrenKey.Text.Trim().Length > 0;
     private string SelectedWhisperModel => AppConfig.WhisperModels[Math.Max(0, _wModel.SelectedIndex)];
 
     private void UpdateWhisperState()
     {
         bool whisper = SelectedEngine == "whisper";
-        _wModel.Enabled = _wGpu.Enabled = _logTranscript.Enabled = whisper;
-        _grammar.Enabled = !whisper;
+        // EVREN durursa yerel Whisper'a geçilir: model ayarları onun için de açık kalır.
+        _wModel.Enabled = _wGpu.Enabled = SelectedEngine != "vosk";
+        _logTranscript.Enabled = SelectedEngine != "vosk";
+        _evrenKey.Enabled = SelectedEngine == "evren";
+        _grammar.Enabled = SelectedEngine == "vosk";
         bool ready = WhisperModels.IsDownloaded(_base, SelectedWhisperModel);
         _wModelLbl.Text = ready ? "Whisper modeli: hazır ✓" : "Whisper modeli: indirilmedi";
         _wModelLbl.ForeColor = ready ? Theme.Ok : Theme.Danger;

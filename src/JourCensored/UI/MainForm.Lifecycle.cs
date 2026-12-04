@@ -27,7 +27,7 @@ public sealed partial class MainForm
         Pick(_mic, r.Mic);
         Pick(_game, r.Game);
         Pick(_out, r.Output);
-        _engine.SelectedIndex = 0; // Whisper
+        if (SelectedEngine != "evren") _engine.SelectedIndex = 0; // Whisper (EVREN seçiliyse kalsın)
         _wModel.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, r.WhisperModel));
         _wGpu.Checked = r.Gpu;
         int si = _sourceValues.IndexOf(r.SourceValue);

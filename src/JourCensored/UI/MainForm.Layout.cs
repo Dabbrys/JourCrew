@@ -235,10 +235,13 @@ public sealed partial class MainForm
             using var d = new OpenFileDialog { Filter = "WAV dosyası (*.wav)|*.wav", Title = "Sansür sesi seç" };
             if (d.ShowDialog(this) == DialogResult.OK) { _soundPath.Text = d.FileName; _censorMode.SelectedIndex = 2; }
         };
-        _engine.Items.AddRange(new object[] { "Whisper (önerilen; küfürleri tanır)", "Vosk (hafif; küfürlerin çoğunu bilmez)" });
+        _engine.Items.AddRange(new object[] { "Whisper (önerilen; küfürleri tanır)", "Vosk (hafif; küfürlerin çoğunu bilmez)",
+                                              "EVREN bulut (ekran kartı kullanmaz; kredi harcar)" });
         _wModel.Items.AddRange(AppConfig.WhisperModels.Select(WhisperModels.Label).Cast<object>().ToArray());
         Section(san, "Konuşma tanıma");
         Row(san, "Tanıma motoru", _engine);
+        Row(san, "EVREN API anahtarı", _evrenKey, Hint("Yalnız bu Windows kullanıcısı için şifreli saklanır. Bulutta tanıma oyunun fps'ini etkilemez;\n" +
+                                                         "ses dakikası başına kredi harcar (hafta içi 09–18 arası 2 katı). EVREN'e ulaşılamazsa yerel Whisper'a geçilir."));
         Row(san, "Whisper modeli", _wModel);
         Row(san, "", _wGpu);
         Row(san, "", _logTranscript);
