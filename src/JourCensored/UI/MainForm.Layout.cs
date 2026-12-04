@@ -23,11 +23,13 @@ public sealed partial class MainForm
         return g;
     }
 
-    private static void Row(TableLayoutPanel g, string label, Control c, Control? hint = null)
+    /// <summary>Etiket + denetim satırı; etiketi döndürür (metni sonradan değişebilsin, satır gizlenebilsin).</summary>
+    private static Label Row(TableLayoutPanel g, string label, Control c, Control? hint = null)
     {
         int r = g.RowCount++;
         g.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        g.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Theme.TextSoft, Padding = new Padding(0, 7, 16, 0) }, 0, r);
+        var lbl = new Label { Text = label, AutoSize = true, ForeColor = Theme.TextSoft, Padding = new Padding(0, 7, 16, 0) };
+        g.Controls.Add(lbl, 0, r);
         // Denetim her zaman kendi boyunu koruyan bir sütun içinde: tabloya doğrudan konunca birden çok
         // sütuna yayılan kutu (açılır liste, sayı kutusu) sıfır genişliğe sıkışıp görünmez oluyordu.
         // Açıklama denetimin altına (dar pencerede yanda kelime kelime kırılıyordu).
@@ -47,6 +49,7 @@ public sealed partial class MainForm
         }
         g.Controls.Add(col, 1, r);
         g.SetColumnSpan(col, 2);
+        return lbl;
     }
 
     /// <summary>Bölüm başlığı satırı (ayar sayfalarında grupları ayırır).</summary>
@@ -240,14 +243,14 @@ public sealed partial class MainForm
         _wModel.Items.AddRange(AppConfig.WhisperModels.Select(WhisperModels.Label).Cast<object>().ToArray());
         Section(san, "Konuşma tanıma");
         Row(san, "Tanıma motoru", _engine);
-        Row(san, "EVREN API anahtarı", _evrenKey, Hint("Yalnız bu Windows kullanıcısı için şifreli saklanır. Bulutta tanıma oyunun fps'ini etkilemez;\n" +
+        _evrenKeyLbl = Row(san, "EVREN API anahtarı", _evrenKey, Hint("Yalnız bu Windows kullanıcısı için şifreli saklanır. Bulutta tanıma oyunun fps'ini etkilemez;\n" +
                                                          "ses dakikası başına kredi harcar (hafta içi 09–18 arası 2 katı). EVREN'e ulaşılamazsa yerel Whisper'a geçilir."));
-        Row(san, "Whisper modeli", _wModel);
+        _wModelRowLbl = Row(san, "Whisper modeli", _wModel);
         Row(san, "", _wGpu);
         Row(san, "", _logTranscript);
         Row(san, "", Flow(_wModelLbl, _wModelBtn, _wModelBar));
-        Row(san, "", Hint("Program başlayınca Whisper'ın hızını ölçer ve önerilen en düşük gecikmeyi Ana Sayfa'da ve Kayıt'ta gösterir.\n" +
-                          "Gecikmeyi (Ses sayfası) en az bu değere ayarlayın; daha hızlı model daha düşük gecikmeye izin verir."));
+        Row(san, "", Hint("Yayın başlayınca tanıma hızı (Whisper ya da EVREN) ölçülür; önerilen en düşük gecikme Ana Sayfa'da\n" +
+                          "\"Tanıma hızı\" kartında ve Kayıt'ta görünür. Gecikmeyi (Ses sayfası) en az bu değere ayarlayın."));
         _engine.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModel.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModelBtn.Click += async (_, _) => await DownloadWhisperModel();
@@ -406,6 +409,7 @@ public sealed partial class MainForm
         var quick = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         quick.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         Label QLabel(string t) => new() { Text = t, AutoSize = true, ForeColor = Theme.TextSoft, Margin = new Padding(0, 8, 0, 3) };
+        _qModelLbl = QLabel("Whisper modeli");
         var delayHead = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, Height = 26, Margin = Padding.Empty };
         delayHead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         delayHead.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -429,7 +433,7 @@ public sealed partial class MainForm
         var qHint = new Label { AutoSize = true, Font = Theme.Small, ForeColor = Theme.Faint, Margin = new Padding(0, 12, 0, 0), MaximumSize = new Size(320, 0),
             Text = "Gecikme ve kaynak hemen değişir; diğerleri bir sonraki Başlat'ta etkinleşir." };
         foreach (var c in new Control[] { Heading("Hızlı ayarlar"), delayHead, _qDelay, QLabel("Sansür sesi"), segs,
-                                          QLabel("Whisper modeli"), _qModel, QLabel("Görüntü kaynağı"), _qSource, qHint })
+                                          QLabel("Tanıma motoru"), _qEngine, _qModelLbl, _qModel, QLabel("Görüntü kaynağı"), _qSource, qHint })
         {
             quick.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             if (c.Dock == DockStyle.Top) { c.Dock = DockStyle.Fill; }
@@ -488,6 +492,9 @@ public sealed partial class MainForm
         {
             for (int i = 0; i < _qSounds.Length; i++) _qSounds[i].Selected = i == _censorMode.SelectedIndex;
         };
+        _qEngine.Items.AddRange(new object[] { "Whisper (yerel)", "Vosk (hafif)", "EVREN (bulut)" });
+        _qEngine.SelectedIndexChanged += (_, _) => { if (!_syncing && _qEngine.SelectedIndex >= 0) _engine.SelectedIndex = _qEngine.SelectedIndex; };
+        _engine.SelectedIndexChanged += (_, _) => { _syncing = true; _qEngine.SelectedIndex = _engine.SelectedIndex; _syncing = false; };
         _qModel.Items.AddRange(AppConfig.WhisperModels.Select(WhisperModels.Label).Cast<object>().ToArray());
         _qModel.SelectedIndexChanged += (_, _) => { if (!_syncing && _qModel.SelectedIndex >= 0) _wModel.SelectedIndex = _qModel.SelectedIndex; };
         _wModel.SelectedIndexChanged += (_, _) => { _syncing = true; _qModel.SelectedIndex = _wModel.SelectedIndex; _syncing = false; };

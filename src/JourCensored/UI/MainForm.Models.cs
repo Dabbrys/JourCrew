@@ -10,17 +10,34 @@ public sealed partial class MainForm
 
     private void UpdateWhisperState()
     {
-        bool whisper = SelectedEngine == "whisper";
-        // EVREN durursa yerel Whisper'a geçilir: model ayarları onun için de açık kalır.
-        _wModel.Enabled = _wGpu.Enabled = SelectedEngine != "vosk";
-        _logTranscript.Enabled = SelectedEngine != "vosk";
-        _evrenKey.Enabled = SelectedEngine == "evren";
-        _grammar.Enabled = SelectedEngine == "vosk";
+        string engine = SelectedEngine;
+        bool evren = engine == "evren", vosk = engine == "vosk";
+        // EVREN durursa yerel Whisper'a geçilir: Whisper satırları EVREN'de "yedek" olarak kalır, Vosk'ta gizlenir.
+        _wModel.Enabled = _wGpu.Enabled = _logTranscript.Enabled = !vosk;
+        _evrenKey.Enabled = evren;
+        _grammar.Enabled = vosk;
+        if (_evrenKeyLbl is not null) SetRowVisible(_evrenKeyLbl, _evrenKey, evren);
+        if (_wModelRowLbl is not null)
+        {
+            SetRowVisible(_wModelRowLbl, _wModel, !vosk);
+            _wModelRowLbl.Text = evren ? "Yedek Whisper modeli" : "Whisper modeli";
+        }
+        _wGpu.Visible = !vosk;
+        if (_qModelLbl is not null) _qModelLbl.Visible = _qModel.Visible = engine == "whisper";
         bool ready = WhisperModels.IsDownloaded(_base, SelectedWhisperModel);
-        _wModelLbl.Text = ready ? "Whisper modeli: hazır ✓" : "Whisper modeli: indirilmedi";
-        _wModelLbl.ForeColor = ready ? Theme.Ok : Theme.Danger;
-        _wModelBtn.Visible = whisper && !ready;
+        string what = evren ? "Yedek Whisper (EVREN'e ulaşılamazsa)" : "Whisper modeli";
+        _wModelLbl.Text = ready ? $"{what}: hazır ✓" : $"{what}: indirilmedi";
+        _wModelLbl.ForeColor = ready ? Theme.Ok : evren ? Theme.Warn : Theme.Danger;
+        if (_wModelLbl.Parent is { } flow) flow.Visible = !vosk;
+        _wModelBtn.Visible = !ready && !vosk;
         UpdateDashboard();
+    }
+
+    /// <summary>Row ile eklenmiş satırı (etiket + denetimin sütunu) gizler/gösterir.</summary>
+    private static void SetRowVisible(Label label, Control c, bool visible)
+    {
+        label.Visible = visible;
+        if (c.Parent is { } col) col.Visible = visible;
     }
 
     private async Task DownloadWhisperModel()

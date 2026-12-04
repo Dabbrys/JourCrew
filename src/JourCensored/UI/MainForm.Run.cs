@@ -62,6 +62,7 @@ public sealed partial class MainForm
         _startBtn.Enabled = false;
         _status.Set("Başlatılıyor…", StatusPill.State.Busy);
         _asrMs = _asrRecMs = null;
+        _asrName = null;
         _lastBeeps = 0;
         _lastBeepAt = null;
         if (!quiet) ShowPage(PHome);
@@ -219,7 +220,7 @@ public sealed partial class MainForm
             ? $"Ses ve görüntü {diff:0.0} sn duraklayıp yeni gecikmeyle sürüyor."
             : $"Aradaki {diff:0.0} sn yayına çıkmadan atlandı."));
         if (_asrRecMs is int rec && ms < rec)
-            Log($"UYARI: Whisper bu hızda en az {rec} ms gecikme istiyor; küfrün başı kaçabilir.");
+            Log($"UYARI: {_asrName ?? "Konuşma tanıma"} bu hızda en az {rec} ms gecikme istiyor; küfrün başı kaçabilir.");
     }
 
     private void ToggleMute()

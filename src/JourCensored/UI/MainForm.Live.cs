@@ -11,7 +11,15 @@ public sealed partial class MainForm
     }
 
     private static readonly System.Text.RegularExpressions.Regex AsrSpeed =
-        new(@"pencere başına (\d+) ms.*gecikme: (\d+) ms", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"(?:pencere|istek) başına (\d+) ms.*gecikme: (\d+) ms", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private const string AsrPrefix = "Konuşma tanıma: ";
+
+    /// <summary>Kayıttaki motor açıklamasından kısa ad; EVREN seçiliyken Whisper çalışıyorsa yedektir.</summary>
+    private string AsrName(string description) =>
+        description.StartsWith("EVREN", StringComparison.Ordinal) ? "EVREN" :
+        description.StartsWith("Vosk", StringComparison.Ordinal) ? "Vosk" :
+        _cfg.AsrEngine == "evren" ? "Whisper (yedek)" : "Whisper";
 
     private void Poll()
     {
@@ -24,13 +32,20 @@ public sealed partial class MainForm
             var color = beep ? Theme.BeepText : warn ? Theme.Warn : Theme.Text;
             (lines ??= new()).Add(($"{time}  {msg}\n", color));
             if (beep) _lastBeepAt = DateTime.Now;
+            if (msg.StartsWith(AsrPrefix, StringComparison.Ordinal))
+            {
+                // Motor değişti (başlangıç ya da EVREN düşünce yedek Whisper): hız yeniden ölçülür.
+                _asrName = AsrName(msg[AsrPrefix.Length..]);
+                _asrMs = _asrRecMs = null;
+            }
             if (AsrSpeed.Match(msg) is { Success: true } m)
             {
                 _asrMs = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
                 _asrRecMs = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
                 // O anki gecikmeyle karşılaştır (yayın sürerken değişmiş olabilir).
                 if (_audio is not null && _cfg.DelayMs < _asrRecMs)
-                    Log($"UYARI: Gecikme {_cfg.DelayMs} ms; Whisper bu hızda küfrün başını kaçırabilir. Gecikmeyi en az {_asrRecMs} ms yapın ya da daha hızlı model seçin.");
+                    Log($"UYARI: Gecikme {_cfg.DelayMs} ms; {_asrName ?? "konuşma tanıma"} bu hızda küfrün başını kaçırabilir. Gecikmeyi en az {_asrRecMs} ms yapın" +
+                        (_asrName == "EVREN" ? "." : " ya da daha hızlı model seçin."));
             }
             // Ana sayfada yalnız önemli olaylar: ayrıntılı tanı ve "Duyulan" satırları Kayıt'ta kalır.
             if (!msg.StartsWith(' ') && !msg.StartsWith("Duyulan", StringComparison.Ordinal))
@@ -79,20 +94,27 @@ public sealed partial class MainForm
             SetText(_statFpsSub, $"oyundan alınan {v.CapturedFps:0} fps" + why + (v.AdapterName.Length > 0 ? $" · {v.AdapterName}" : ""));
             SetColor(_statFpsSub, slow ? Theme.Warn : Theme.Muted);
         }
+        // Durmuşken ve ölçüm yokken seçili motor; çalışırken (veya son ölçümde) gerçekten çalışan motor.
+        string engine = a is null && _asrMs is null ? EngineName(SelectedEngine) : _asrName ?? EngineName(SelectedEngine);
+        bool backup = _asrName == "Whisper (yedek)";
         if (_asrMs is int ms && _asrRecMs is int rec)
         {
             SetText(_statAsr, $"{ms} ms");
             bool enough = _cfg.DelayMs >= rec;
-            SetText(_statAsrSub, enough ? $"Gecikme yeterli (öneri ≥ {rec} ms)" : $"Gecikmeyi en az {rec} ms yapın");
-            SetColor(_statAsrSub, enough ? Theme.Ok : Theme.Warn);
+            SetText(_statAsrSub, $"{engine} · " + (enough ? $"gecikme yeterli (≥ {rec} ms)" : $"gecikmeyi en az {rec} ms yapın"));
+            SetColor(_statAsrSub, !enough || backup ? Theme.Warn : Theme.Ok);
         }
         else
         {
             SetText(_statAsr, "—");
-            SetText(_statAsrSub, a is null ? "Başlatınca ölçülür" : SelectedEngine == "vosk" ? "Vosk" : "ölçülüyor…");
-            SetColor(_statAsrSub, Theme.Muted);
+            SetText(_statAsrSub, a is null ? $"{engine} · başlatınca ölçülür"
+                : engine == "Vosk" ? "Vosk · ölçülmez"
+                : $"{engine} · konuşunca ölçülür…");
+            SetColor(_statAsrSub, backup ? Theme.Warn : Theme.Muted);
         }
     }
+
+    private static string EngineName(string engine) => engine switch { "evren" => "EVREN", "vosk" => "Vosk", _ => "Whisper" };
 
     private static string Ago(TimeSpan d) =>
         d.TotalSeconds < 60 ? $"{Math.Max(0, (int)d.TotalSeconds)} sn önce" : d.TotalMinutes < 60 ? $"{(int)d.TotalMinutes} dk önce" : $"{(int)d.TotalHours} sa önce";
@@ -118,7 +140,8 @@ public sealed partial class MainForm
         }
         else if (SelectedEngine == "evren")
         {
-            items.Add(HasEvrenKey ? new(true, "EVREN hazır", "Bulutta tanıma; ekran kartı kullanmaz", PCensor)
+            bool backup = WhisperModels.IsDownloaded(_base, SelectedWhisperModel);
+            items.Add(HasEvrenKey ? new(true, "EVREN hazır", "Bulutta tanıma · " + (backup ? "yedek Whisper hazır" : "yedek Whisper modeli yok"), PCensor)
                                   : new(false, "EVREN anahtarı yok", "Sansür sayfasında API anahtarını girin", PCensor));
         }
         else

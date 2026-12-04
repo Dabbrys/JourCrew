@@ -36,4 +36,13 @@ public class SpeedTrackerTests
         var r = Feed(t, Enumerable.Repeat(1.5, 15).ToArray());
         Assert.Equal(1.5, r!.Value, 3); // kalıcı yavaşlama bildirilir
     }
+
+    [Fact]
+    public void CloudTracker_ReportsAfterThreeWindows()
+    {
+        var t = new SpeedTracker(warmup: 1, minSamples: 2); // EVREN: yalnız ilk istek (TLS) ısınma
+        Assert.Null(t.Add(2.0));
+        Assert.Null(t.Add(0.7));
+        Assert.Equal(0.75, t.Add(0.8)!.Value, 3);
+    }
 }

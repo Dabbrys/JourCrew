@@ -7,10 +7,19 @@ namespace JourCensored.Core.Whisper;
 /// </summary>
 public sealed class SpeedTracker
 {
-    private const int Warmup = 2, Keep = 15, MinSamples = 5;
+    private const int Keep = 15;
+    private readonly int _warmup, _minSamples;
     private readonly Queue<double> _recent = new();
     private int _seen;
     private double? _reported;
+
+    /// <param name="warmup">Yok sayılan ilk ölçümler (Whisper: Vulkan derlemesi; bulut: ilk bağlantı).</param>
+    /// <param name="minSamples">İlk bildirim için gereken ölçüm sayısı.</param>
+    public SpeedTracker(int warmup = 2, int minSamples = 5)
+    {
+        _warmup = warmup;
+        _minSamples = minSamples;
+    }
 
     /// <summary>
     /// Bir pencerenin süresini (sn) ekler. İlk kez yeterli ölçüm olunca veya ortanca belirgin
@@ -18,10 +27,10 @@ public sealed class SpeedTracker
     /// </summary>
     public double? Add(double seconds)
     {
-        if (++_seen <= Warmup) return null; // Vulkan derlemesi vb.
+        if (++_seen <= _warmup) return null;
         _recent.Enqueue(seconds);
         if (_recent.Count > Keep) _recent.Dequeue();
-        if (_recent.Count < MinSamples) return null;
+        if (_recent.Count < _minSamples) return null;
         double median = Median();
         if (_reported is double r && Math.Abs(median - r) < Math.Max(0.15, r * 0.25)) return null;
         _reported = median;
