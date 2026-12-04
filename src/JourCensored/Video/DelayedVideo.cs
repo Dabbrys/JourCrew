@@ -91,14 +91,20 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
     /// <summary>Yayın Görüntüsü penceresine saniyede çizilen kare (Live Studio'nun alabileceği en fazla).</summary>
     public double RenderFps { get; private set; }
 
-    /// <summary>Yayın Görüntüsü penceresinin bulunduğu monitörün yenileme hızı (Windows'un kare istatistiğinden; bilinmiyorsa 0).</summary>
-    public double MonitorHz => _vsync.MonitorHz > 0 ? _vsync.MonitorHz : _displayHz;
+    /// <summary>Yayın Görüntüsü penceresinin bulunduğu monitörün yenileme hızı (Windows ayarından; yoksa kare istatistiğinden; bilinmiyorsa 0).</summary>
+    public double MonitorHz => _displayHz > 0 ? _displayHz : _vsync.MonitorHz;
+
+    /// <summary>
+    /// FreeSync/G-Sync (değişken yenileme): ölçülen yenileme ayardaki Hz'den %10'dan fazla sapıyor.
+    /// O zaman yenileme sayımı güvenilmez; "kaçan kare" sayısı yanlış alarm olur.
+    /// </summary>
+    public bool VariableRefresh => _displayHz > 0 && _vsync.MonitorHz > 0 && Math.Abs(_vsync.MonitorHz - _displayHz) > _displayHz * 0.1;
     private volatile int _displayHz;
     private IntPtr _hwnd;
     private long _vram; // ekran kartı belleği (bayt; bilinmiyorsa 0)
 
     /// <summary>Saniyede kaçan yenileme: monitör yeni kare bekledi ama çizim yetişmedi (ekran kartı meşgul).</summary>
-    public double MissedPerSecond => _vsync.MissedPerSecond;
+    public double MissedPerSecond => VariableRefresh ? 0 : _vsync.MissedPerSecond;
 
     private readonly VsyncCounter _vsync = new();
 

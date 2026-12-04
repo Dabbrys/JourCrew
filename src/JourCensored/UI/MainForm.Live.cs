@@ -43,7 +43,8 @@ public sealed partial class MainForm
         {
             _lastFpsLog = DateTime.Now;
             CrashGuard.Write($"  görüntü: oyundan alınan {vid.CapturedFps:0} fps, pencereye çizilen {vid.RenderFps:0} fps" +
-                             (vid.MonitorHz > 0 ? $", pencerenin monitörü {vid.MonitorHz:0} Hz, kaçan {vid.MissedPerSecond:0} kare/sn" : "") +
+                             (vid.MonitorHz > 0 ? $", pencerenin monitörü {vid.MonitorHz:0} Hz" +
+                                 (vid.VariableRefresh ? " (FreeSync/G-Sync: kaçan kare ölçülemiyor)" : $", kaçan {vid.MissedPerSecond:0} kare/sn") : "") +
                              (_keepAlive is null ? "" : " (akıcı yakalama açık)"));
         }
     }
