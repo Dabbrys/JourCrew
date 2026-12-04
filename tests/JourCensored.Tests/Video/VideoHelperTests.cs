@@ -15,6 +15,16 @@ public class VideoHelperTests
         Assert.InRange(t.Next(1600), 1509, 1511);            // tek sıçrama yumuşatılır
     }
 
+    [Fact]
+    public void Smoother_SnapsOnBigJump()
+    {
+        var s = new Smoother(0.1, snap: 220);
+        s.Next(3000);
+        Assert.InRange(s.Next(3120), 3011, 3013); // saat kayması düzeltmesi (≤ tolerans): yumuşat
+        Assert.Equal(5000, s.Next(5000));          // kullanıcı gecikmeyi değiştirdi: ses gibi hemen geç
+        Assert.Equal(2000, s.Next(2000));
+    }
+
     // --- Monitör seçimi -----------------------------------------------------------
     [Fact]
     public void MonitorTarget_ResolvesByNameThenLegacyIndex()
