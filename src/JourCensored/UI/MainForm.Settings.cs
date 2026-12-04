@@ -25,7 +25,9 @@ public sealed partial class MainForm
         _beepVol.Value = (int)Math.Round(_cfg.BeepVolume * 100);
         _pad.Value = Clamp(_pad, _cfg.PadMs);
         _grammar.Checked = _cfg.GrammarMode;
-        _engine.SelectedIndex = _cfg.AsrEngine == "vosk" ? 1 : 0;
+        _engine.SelectedIndex = EngineIndex(_cfg.AsrEngine);
+        _evrenKey.Text = ""; // anahtar gösterilmez; boş bırakılırsa kayıtlı olan kalır
+        _evrenKey.PlaceholderText = _cfg.EvrenKey.Length > 0 ? "Kayıtlı (değiştirmek için yenisini yapıştırın)" : "EVREN panelindeki API anahtarını yapıştırın";
         _wModel.SelectedIndex = Math.Max(0, Array.IndexOf(AppConfig.WhisperModels, _cfg.WhisperModel));
         _wGpu.Checked = _cfg.WhisperGpu;
         _logTranscript.Checked = _cfg.LogTranscript;
@@ -66,6 +68,7 @@ public sealed partial class MainForm
         c.PadMs = (double)_pad.Value;
         c.GrammarMode = _grammar.Checked;
         c.AsrEngine = SelectedEngine;
+        if (_evrenKey.Text.Trim().Length > 0) c.EvrenKey = SecretStore.Protect(_evrenKey.Text);
         c.WhisperModel = SelectedWhisperModel;
         c.WhisperGpu = _wGpu.Checked;
         c.LogTranscript = _logTranscript.Checked;
@@ -106,6 +109,11 @@ public sealed partial class MainForm
         _cfg.Save(_cfgPath);
         try { if (_winStart.Enabled && _winStart.Checked != AutoStart.IsEnabled()) AutoStart.Set(_winStart.Checked); }
         catch (Exception e) { Log($"UYARI: Otomatik başlatma ayarlanamadı: {e.Message}"); }
+        if (_evrenKey.Text.Length > 0)
+        {
+            _evrenKey.Text = "";
+            _evrenKey.PlaceholderText = "Kayıtlı (değiştirmek için yenisini yapıştırın)";
+        }
         _poller?.SetBindings(Bindings(_cfg));
         _muteBtn.Text = MuteText(_audio?.Muted == true);
         ApplyDelayLive();

@@ -116,6 +116,11 @@ public sealed partial class MainForm
                 ? new(true, "Whisper hazır", label + (_wGpu.Checked ? " · ekran kartı" : " · işlemci"), PCensor)
                 : new(false, "Whisper modeli indirilmedi", "Sansür sayfasında modeli indirin", PCensor));
         }
+        else if (SelectedEngine == "evren")
+        {
+            items.Add(HasEvrenKey ? new(true, "EVREN hazır", "Bulutta tanıma; ekran kartı kullanmaz", PCensor)
+                                  : new(false, "EVREN anahtarı yok", "Sansür sayfasında API anahtarını girin", PCensor));
+        }
         else
         {
             items.Add(ModelReady ? new(true, "Vosk hazır", "Hafif motor; küfürlerin çoğunu bilmez", PCensor)

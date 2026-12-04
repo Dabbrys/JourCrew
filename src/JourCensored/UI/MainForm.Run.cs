@@ -35,6 +35,11 @@ public sealed partial class MainForm
             Warn("Model yok", "Önce Sansür sayfasından Whisper modelini indirin.", quiet, PCensor);
             return;
         }
+        if (SelectedEngine == "evren" && !HasEvrenKey)
+        {
+            Warn("Anahtar yok", "EVREN için Sansür sayfasına API anahtarını girin.", quiet, PCensor);
+            return;
+        }
         if (SelectedEngine == "vosk" && !ModelReady)
         {
             Warn("Model yok", "Önce Ayarlar sayfasından Vosk konuşma modelini indirin.", quiet, PSettings);
@@ -48,7 +53,12 @@ public sealed partial class MainForm
         }
         SaveWords();
         _starting = true;
-        CrashGuard.MarkSession("başlatılıyor (" + (SelectedEngine == "whisper" ? $"Whisper {SelectedWhisperModel}, {(_wGpu.Checked ? "ekran kartı" : "işlemci")}" : "Vosk") + $", kaynak {_cfg.CaptureTarget})");
+        CrashGuard.MarkSession("başlatılıyor (" + SelectedEngine switch
+        {
+            "whisper" => $"Whisper {SelectedWhisperModel}, {(_wGpu.Checked ? "ekran kartı" : "işlemci")}",
+            "evren" => "EVREN bulut",
+            _ => "Vosk",
+        } + $", kaynak {_cfg.CaptureTarget})");
         _startBtn.Enabled = false;
         _status.Set("Başlatılıyor…", StatusPill.State.Busy);
         _asrMs = _asrRecMs = null;
@@ -63,7 +73,7 @@ public sealed partial class MainForm
             try
             {
                 _stopTask?.Wait(); // önceki Durdur bitmeden ikinci model yüklenmesin
-                audio = new AudioEngine(cfg, Log);
+                audio = new AudioEngine(cfg, Log, SecretStore.Unprotect(cfg.EvrenKey));
                 audio.Start();
             }
             catch (Exception e)
@@ -136,7 +146,7 @@ public sealed partial class MainForm
         _startBtn.Kind = RoundButton.Style.Neutral;
         UpdateDashboard();
         _tray.Text = "Jour Censored — YAYINDA";
-        CrashGuard.MarkSession("yayında (" + (_cfg.AsrEngine == "vosk" ? "Vosk" : $"Whisper {_cfg.WhisperModel}") + ")");
+        CrashGuard.MarkSession("yayında (" + (_cfg.AsrEngine switch { "vosk" => "Vosk", "evren" => "EVREN bulut", _ => $"Whisper {_cfg.WhisperModel}" }) + ")");
         Log("Çalışıyor. Live Studio'da Pencere yakalama → \"" + DelayedVideo.WindowTitle + "\" seçili olmalı.");
         if (!audio.Running) StopIfCurrent(); // ses cihazı başlarken durduysa bildirimi kaçmış olabilir
     }

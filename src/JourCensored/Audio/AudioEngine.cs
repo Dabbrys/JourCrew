@@ -23,7 +23,7 @@ public sealed class AudioEngine : IDisposable
     private readonly Decimator _decimator;
     private readonly WordList _words;
 
-    private ISpotter? _spotter;
+    private volatile ISpotter? _spotter;
     private WasapiCapture? _mic;
     private WasapiLoopbackCapture? _game;
     private WasapiOut? _out;
@@ -53,8 +53,12 @@ public sealed class AudioEngine : IDisposable
     /// <summary>Whisper kelime dosyalarını yayın sürerken yeniden okur; Vosk Durdur → Başlat ister.</summary>
     public bool ReloadsWordsLive => _cfg.AsrEngine != "vosk";
 
-    public AudioEngine(AppConfig cfg, Action<string> log)
+    private readonly string _evrenKey;
+
+    /// <param name="evrenKey">EVREN bulut tanıma için çözülmüş API anahtarı (yalnız bellekte).</param>
+    public AudioEngine(AppConfig cfg, Action<string> log, string evrenKey = "")
     {
+        _evrenKey = evrenKey;
         _cfg = cfg;
         _log = log;
         _rate = cfg.SampleRate;
@@ -160,22 +164,13 @@ public sealed class AudioEngine : IDisposable
     {
         _log($"Yasaklı kayıt sayısı: {_words.Count}");
         _log("Konuşma tanıma modeli yükleniyor...");
-        if (_cfg.AsrEngine != "vosk" && _cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log); // Whisper yüklenmeden önce
-        _spotter = _cfg.AsrEngine == "vosk"
-            ? new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log)
-            // Ayrı işlemde: ekran kartı sürücüsü/whisper.cpp çökerse program kapanmaz, Whisper yeniden başlar.
-            : new RemoteWhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel),
-                                       _cfg.WordsFile, _cfg.AllowFile, _cfg.WhisperGpu, OnHit, _log,
-                                       logTranscript: _cfg.LogTranscript);
-        _log($"Konuşma tanıma: {_spotter.Description}");
-        if (_spotter is RemoteWhisperSpotter whisper)
-            whisper.Extended += (s, e) => CensorRaw(s, e); // aynı küfrün genişleyen aralığı: bip sayma
-        _spotter.Failed += msg =>
+        if (_cfg.AsrEngine == "whisper" && _cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log); // Whisper yüklenmeden önce
+        Attach(_cfg.AsrEngine switch
         {
-            // Sansür çalışmıyorsa sansürsüz ses gitmesin: mikrofonu sustur.
-            _mute.Mute(_micFifo.HeadIndex);
-            _log($"HATA: Konuşma tanıma durdu ({msg}). Güvenlik için mikrofon SUSTURULDU; Durdur → Başlat yapın.");
-        };
+            "vosk" => new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log),
+            "evren" => new EvrenSpotter(_evrenKey, _cfg.WordsFile, _cfg.AllowFile, OnHit, _log, _cfg.LogTranscript),
+            _ => NewWhisper(),
+        });
         try
         {
             var micDev = Devices.FindMic(_cfg.MicDevice);
@@ -217,6 +212,56 @@ public sealed class AudioEngine : IDisposable
         {
             Stop();
             throw;
+        }
+    }
+
+    /// <summary>Ayrı işlemde: ekran kartı sürücüsü/whisper.cpp çökerse program kapanmaz, Whisper yeniden başlar.</summary>
+    private RemoteWhisperSpotter NewWhisper() =>
+        new(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _cfg.WordsFile, _cfg.AllowFile,
+            _cfg.WhisperGpu, OnHit, _log, logTranscript: _cfg.LogTranscript);
+
+    private void Attach(ISpotter spotter)
+    {
+        _log($"Konuşma tanıma: {spotter.Description}");
+        // Aynı küfrün genişleyen aralığı: sansürle ama bip sayma.
+        if (spotter is RemoteWhisperSpotter whisper) whisper.Extended += (s, e) => CensorRaw(s, e);
+        if (spotter is EvrenSpotter evren) evren.Extended += (s, e) => CensorRaw(s, e);
+        spotter.Failed += msg => OnSpotterFailed(spotter, msg);
+        _spotter = spotter;
+    }
+
+    private void OnSpotterFailed(ISpotter failed, string msg)
+    {
+        // Sansür çalışmıyorsa sansürsüz ses gitmesin: mikrofonu sustur.
+        if (failed is EvrenSpotter && WhisperModels.IsDownloaded(AppContext.BaseDirectory, _cfg.WhisperModel))
+        {
+            _safety.Mute(_micFifo.HeadIndex);
+            _log($"UYARI: EVREN durdu ({msg}). Mikrofon geçici olarak susturuldu; yerel Whisper'a geçiliyor…");
+            new Thread(() => FallBackToWhisper(failed)) { IsBackground = true, Name = "whisper-yedek" }.Start();
+            return;
+        }
+        _mute.Mute(_micFifo.HeadIndex);
+        _log($"HATA: Konuşma tanıma durdu ({msg}). Güvenlik için mikrofon SUSTURULDU; Durdur → Başlat yapın.");
+    }
+
+    /// <summary>EVREN kullanılamayınca (internet, kredi, anahtar) yayın durmadan yerel Whisper'a geçer.</summary>
+    private void FallBackToWhisper(ISpotter failed)
+    {
+        try
+        {
+            if (_cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log);
+            var whisper = NewWhisper();
+            if (!Running) { whisper.Dispose(); return; }
+            Attach(whisper);
+            if (!Running) { whisper.Dispose(); return; } // bu arada Durdur'a basıldı
+            failed.Dispose();
+            _safety.Unmute(CaptureNow);
+            _log("Yerel Whisper çalışıyor; mikrofon yeniden açıldı. EVREN'e dönmek için Durdur → Başlat yapın.");
+        }
+        catch (Exception e)
+        {
+            _mute.Mute(_micFifo.HeadIndex);
+            _log($"HATA: Yerel Whisper da başlatılamadı ({e.Message}). Güvenlik için mikrofon SUSTURULDU; Durdur → Başlat yapın.");
         }
     }
 
