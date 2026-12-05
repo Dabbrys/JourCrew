@@ -10,13 +10,6 @@ public sealed partial class MainForm
 
     private void LoadValues()
     {
-        _loadingValues = true;
-        try { LoadValuesCore(); }
-        finally { _loadingValues = false; }
-    }
-
-    private void LoadValuesCore()
-    {
         _delay.Value = Clamp(_delay, _cfg.DelayMs);
         _gameOn.Checked = _cfg.GameAudio;
         _micVol.Value = (int)Math.Round(_cfg.MicVolume * 100);
@@ -28,9 +21,6 @@ public sealed partial class MainForm
         _keepComp.Checked = _cfg.KeepComposition;
         _censorMode.SelectedIndex = _cfg.CensorMode switch { "silence" => 1, "sound" => 2, _ => 0 };
         _soundPath.Text = _cfg.CensorSound;
-        _excludedNames.Clear();
-        foreach (var n in AppAudioPlan.ParseNames(_cfg.ExcludeApps)) _excludedNames.Add(Title(n));
-        RefreshApps();
         _beepHz.Value = Clamp(_beepHz, _cfg.BeepHz);
         _beepVol.Value = (int)Math.Round(_cfg.BeepVolume * 100);
         _pad.Value = Clamp(_pad, _cfg.PadMs);
@@ -42,7 +32,6 @@ public sealed partial class MainForm
         _wGpu.Checked = _cfg.WhisperGpu;
         _logTranscript.Checked = _cfg.LogTranscript;
         _censorGame.Checked = _cfg.CensorGameAudio;
-        _censorScope.SelectedIndex = _cfg.CensorGameScope == "discord" ? 1 : 0;
         foreach (var (action, _) in HotkeyActions)
         {
             var key = HotkeyOf(_cfg, action);
@@ -52,38 +41,8 @@ public sealed partial class MainForm
         _autoStart.Checked = _cfg.AutoStart;
         _toTray.Checked = _cfg.CloseToTray;
         _checkUpdates.Checked = _cfg.CheckUpdates;
+        _homeAfterSave.Checked = _cfg.HomeAfterSave;
         try { _winStart.Checked = AutoStart.IsEnabled(); } catch { _winStart.Enabled = false; }
-    }
-
-    private bool _appsFilling;
-
-    private string ExcludedText() => string.Join(", ", _excludedNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
-
-    private static string Title(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
-
-    /// <summary>
-    /// Yayına giden uygulamalar listesi: oyun sesi cihazında şu an ses çalanlar + daha önce
-    /// çıkarılanlar (kapalı olsalar da işaretsiz görünür). İşaretsiz = yayına gitmez.
-    /// </summary>
-    private void RefreshApps()
-    {
-        var running = _game.SelectedItem is string dev ? AppSessions.On(dev) : new List<string>();
-        var names = running.Select(n => Title(AppAudioPlan.ParseNames(n).FirstOrDefault() ?? n))
-                           .Concat(_excludedNames)
-                           .Distinct(StringComparer.OrdinalIgnoreCase)
-                           .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-        _appsFilling = true;
-        try
-        {
-            _apps.BeginUpdate();
-            _apps.Items.Clear();
-            foreach (var n in names) _apps.Items.Add(n, !_excludedNames.Contains(n));
-        }
-        finally
-        {
-            _apps.EndUpdate();
-            _appsFilling = false;
-        }
     }
 
     private AppConfig Collect()
@@ -105,7 +64,6 @@ public sealed partial class MainForm
         c.KeepComposition = _keepComp.Checked;
         c.CensorMode = _censorMode.SelectedIndex switch { 1 => "silence", 2 => "sound", _ => "beep" };
         c.CensorSound = _soundPath.Text.Trim();
-        c.ExcludeApps = ExcludedText();
         c.BeepHz = (double)_beepHz.Value;
         c.BeepVolume = _beepVol.Value / 100.0;
         c.PadMs = (double)_pad.Value;
@@ -116,36 +74,38 @@ public sealed partial class MainForm
         c.WhisperGpu = _wGpu.Checked;
         c.LogTranscript = _logTranscript.Checked;
         c.CensorGameAudio = _censorGame.Checked;
-        c.CensorGameScope = _censorScope.SelectedIndex == 1 ? "discord" : "all";
         foreach (var (action, _) in HotkeyActions) SetHotkey(c, action, (_hkBoxes[action].Tag as string ?? "").Trim());
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;
         c.CheckUpdates = _checkUpdates.Checked;
+        c.HomeAfterSave = _homeAfterSave.Checked;
         c.Clamp();
         return c;
     }
 
-    /// <param name="auto">Otomatik kayıt: hatalı ayarda pencere açma, alt çubukta göster.</param>
-    private bool SaveSettings(bool showStatus, bool quiet = false, bool auto = false)
+    private bool SaveSettings(bool showStatus, bool quiet = false)
     {
         var c = Collect();
-        bool Fail(string msg, string page)
-        {
-            if (auto) SetSaveNote("Kaydedilmedi: " + msg, warn: true);
-            else Warn("Ayarlar", msg, quiet, page);
-            return false;
-        }
         foreach (var (action, label) in HotkeyActions)
         {
             var key = HotkeyOf(c, action);
             if (key.Length > 0 && !HotkeyParser.TryParse(key, out _, out _))
-                return Fail($"Kısayol geçersiz ({label}): {key}", PKeys);
+            {
+                Warn("Ayarlar", $"Kısayol geçersiz ({label}): {key}", quiet, PKeys);
+                return false;
+            }
         }
         var dup = HotkeyMatcher.Duplicates(HotkeyActions.Select(a => HotkeyOf(c, a.Action)));
         if (dup.Count > 0)
-            return Fail($"Aynı kısayol birden çok işleve atanmış: {string.Join(", ", dup)}", PKeys);
+        {
+            Warn("Ayarlar", $"Aynı kısayol birden çok işleve atanmış: {string.Join(", ", dup)}", quiet, PKeys);
+            return false;
+        }
         if (c.CensorMode == "sound" && !File.Exists(c.CensorSound))
-            return Fail("Sansür ses dosyası bulunamadı. Gözat… ile bir WAV dosyası seçin.", PCensor);
+        {
+            Warn("Ayarlar", "Sansür ses dosyası bulunamadı. Gözat… ile bir WAV dosyası seçin.", quiet, PCensor);
+            return false;
+        }
         if (_video?.WindowLocation is Point p) { c.VideoWindowX = p.X; c.VideoWindowY = p.Y; }
         _cfg = c;
         _cfg.Save(_cfgPath);
@@ -159,115 +119,13 @@ public sealed partial class MainForm
         _poller?.SetBindings(Bindings(_cfg));
         _muteBtn.Text = MuteText(_audio?.Muted == true);
         ApplyDelayLive();
-        ApplyLive();
-        SetSaveNote($"Ayarlar otomatik kaydedildi ({DateTime.Now:HH:mm:ss}).", warn: false);
-        if (showStatus && _audio is null) _status.Set("Ayarlar kaydedildi", StatusPill.State.Idle);
+        if (showStatus)
+        {
+            if (_audio is null) _status.Set("Ayarlar kaydedildi", StatusPill.State.Idle);
+            else Log("Ayarlar kaydedildi. Gecikme ve kaynak hemen geçerli; diğer değişiklikler için Durdur → Başlat yapın.");
+            if (_cfg.HomeAfterSave && _page != PHome) ShowPage(PHome);
+        }
         return true;
-    }
-
-    // ------------------------------------------------------------------ otomatik kayıt ve canlı uygulama
-    private readonly System.Windows.Forms.Timer _autoSave = new() { Interval = 600 };
-    private readonly System.Windows.Forms.Timer _wordsSave = new() { Interval = 1000 };
-    private readonly System.Windows.Forms.Timer _restart = new() { Interval = 1500 };
-    private readonly Label _saveNote = new() { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 10, 0, 0),
-                                               Text = "Ayarlar otomatik kaydedilir ve yayın sürerken hemen uygulanır." };
-    private bool _loadingValues;
-    // Ayar dosyasından anlaşılmayan yeniden başlatma nedenleri (uygulama listesi, Vosk kelimeleri).
-    private readonly List<string> _pendingRestart = new();
-    /// <summary>Çalışan yayının ayarları (ses ve görüntü bunu paylaşır); canlı uygulananlar buna yazılır.</summary>
-    private AppConfig? _runCfg;
-
-    private void SetSaveNote(string text, bool warn)
-    {
-        _saveNote.Text = text;
-        _saveNote.ForeColor = warn ? Theme.Warn : Theme.Muted;
-    }
-
-    /// <summary>Ayar sayfalarındaki her denetim değişince kısa bir beklemeden sonra kaydet ve uygula.</summary>
-    private void WireAutoSave()
-    {
-        void Changed()
-        {
-            if (_loadingValues || _appsFilling) return;
-            _autoSave.Stop();
-            _autoSave.Start();
-        }
-        void Walk(Control root)
-        {
-            foreach (Control c in root.Controls)
-            {
-                switch (c)
-                {
-                    case NumericUpDown n: n.ValueChanged += (_, _) => Changed(); break;
-                    case CheckedListBox l: l.ItemCheck += (_, _) => Changed(); break;
-                    case ComboBox cb: cb.SelectedIndexChanged += (_, _) => Changed(); break;
-                    case CheckBox ch: ch.CheckedChanged += (_, _) => Changed(); break;
-                    case TrackBar t: t.ValueChanged += (_, _) => Changed(); break;
-                    // Anahtar yarım yazılıyken kaydedilmesin: kutudan çıkınca ya da Enter'da.
-                    case TextBox tb when ReferenceEquals(tb, _evrenKey):
-                        tb.Leave += (_, _) => { if (tb.Text.Trim().Length > 0) Changed(); };
-                        tb.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && tb.Text.Trim().Length > 0) Changed(); };
-                        break;
-                    case TextBox tb: tb.TextChanged += (_, _) => Changed(); break;
-                }
-                Walk(c);
-            }
-        }
-        foreach (var page in new[] { PAudio, PVideo, PCensor, PKeys, PSettings })
-            if (_pages.TryGetValue(page, out var p)) Walk(p);
-        _autoSave.Tick += (_, _) => { _autoSave.Stop(); SaveSettings(showStatus: false, quiet: true, auto: true); };
-
-        // Kelime listeleri de yazarken kaydedilir (Whisper/EVREN ~1 sn içinde yeniden okur).
-        void WordsChanged() { if (!_loadingValues) { _wordsSave.Stop(); _wordsSave.Start(); } }
-        _words.TextChanged += (_, _) => WordsChanged();
-        _allow.TextChanged += (_, _) => WordsChanged();
-        _wordsSave.Tick += (_, _) => { _wordsSave.Stop(); SaveWords(); };
-
-        _restart.Tick += (_, _) => RestartForSettings();
-    }
-
-    /// <summary>
-    /// Yayın sürerken: durmadan uygulanabilenleri uygula; ses/görüntü hattını baştan kurmayı
-    /// gerektirenler değiştiyse yayını kendisi yeniden başlatır (ayarlar art arda değişirken bir kez).
-    /// </summary>
-    private void ApplyLive()
-    {
-        if (_audio is not { } a || _video is not { } v || _runCfg is not { } run) return;
-        var c = _cfg;
-        bool appsOk = a.ApplyLive(c);
-        v.ApplyLive(c.VideoOffsetMs, c.ShowCursor);
-        if (!appsOk) ScheduleRestart("yayına giden uygulamalar");
-        else if (LiveSettings.RestartReasons(run, c).Count > 0) ScheduleRestart(null);
-    }
-
-    /// <summary>Yeniden başlatmayı biraz ertele: art arda değişen ayarlar tek yeniden başlatmada toplansın.</summary>
-    private void ScheduleRestart(string? reason)
-    {
-        if (reason is not null && !_pendingRestart.Contains(reason)) _pendingRestart.Add(reason);
-        _restart.Stop();
-        _restart.Start();
-    }
-
-    private void RestartForSettings()
-    {
-        _restart.Stop();
-        if (_starting) { _restart.Start(); return; } // başlatma bitsin, sonra yeni ayarlarla
-        if (_audio is null || _video is null || _runCfg is not { } run) { _pendingRestart.Clear(); return; }
-        var why = LiveSettings.RestartReasons(run, _cfg).Concat(_pendingRestart).ToList(); // ayar bu arada geri alınmış olabilir
-        _pendingRestart.Clear();
-        if (why.Count == 0) return;
-        // Yeni ayarlarla başlatılamayacaksa (model inmemiş, anahtar yok…) çalışan yayını durdurma.
-        string? blocked = StartBlocker()?.Message ??
-                          (_updating || _wizardOpen ? "güncelleme ya da kurulum sihirbazı sürüyor" : null) ??
-                          (string.IsNullOrEmpty(_cfg.CaptureTarget) ? "görüntü kaynağı seçili değil" : null);
-        if (blocked is not null)
-        {
-            Log($"UYARI: Ayar değişikliği ({string.Join(", ", why)}) uygulanamadı: {blocked} Yayın eski ayarlarla sürüyor.");
-            return;
-        }
-        Log($"Ayar değişti ({string.Join(", ", why)}); yayın yeniden başlatılıyor, birkaç saniye sessiz kalır…");
-        StopAll();
-        StartAll(quiet: true);
     }
 
     private void LoadDevices()

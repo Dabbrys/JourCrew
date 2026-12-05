@@ -26,12 +26,7 @@ public sealed class MuteGate
         }
     }
 
-    public void Apply(Span<float> mono, long start, int real) => ApplyFrames(mono, 1, start, real);
-
-    /// <summary>İç içe stereo üzerinde (aralıklar kare indeksiyle).</summary>
-    public void ApplyStereo(Span<float> interleaved, long start, int realFrames) => ApplyFrames(interleaved, 2, start, realFrames);
-
-    private void ApplyFrames(Span<float> buf, int ch, long start, int real)
+    public void Apply(Span<float> mono, long start, int real)
     {
         if (real <= 0) return;
         long end = start + real;
@@ -42,7 +37,7 @@ public sealed class MuteGate
             foreach (var (a, b) in all)
             {
                 long s = Math.Max(a, start), e = Math.Min(b, end);
-                if (s < e) buf.Slice((int)(s - start) * ch, (int)(e - s) * ch).Clear();
+                if (s < e) mono.Slice((int)(s - start), (int)(e - s)).Clear();
             }
         }
     }

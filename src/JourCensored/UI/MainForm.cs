@@ -39,14 +39,12 @@ public sealed partial class MainForm : Form
         ("start_stop", "Başlat / Durdur"),
         ("test_beep", "Test bip"),
         ("toggle_window", "Yayın Görüntüsü gizle / göster"),
-        ("return_evren", "EVREN'e dön (yedek Whisper'dan)"),
     };
 
     private static string HotkeyOf(AppConfig c, string action) => action switch
     {
         "mute" => c.PanicHotkey, "hold_mute" => c.HotkeyHoldMute, "hold_beep" => c.HotkeyHoldBeep,
         "start_stop" => c.HotkeyStartStop, "test_beep" => c.HotkeyTestBeep, "toggle_window" => c.HotkeyToggleWindow,
-        "return_evren" => c.HotkeyReturnEvren,
         _ => "",
     };
 
@@ -60,7 +58,6 @@ public sealed partial class MainForm : Form
             case "start_stop": c.HotkeyStartStop = key; break;
             case "test_beep": c.HotkeyTestBeep = key; break;
             case "toggle_window": c.HotkeyToggleWindow = key; break;
-            case "return_evren": c.HotkeyReturnEvren = key; break;
         }
     }
 
@@ -73,8 +70,6 @@ public sealed partial class MainForm : Form
     private readonly RoundButton _muteBtn = new() { Text = "Sustur", Enabled = false, AutoSize = true };
     private readonly RoundButton _testBtn = new() { Text = "Test bip", Enabled = false, AutoSize = true };
     private readonly RoundButton _hideBtn = new() { Text = "Görüntüyü gizle", Enabled = false, AutoSize = true };
-    // Yalnız EVREN düşüp yedek Whisper çalışırken görünür.
-    private readonly RoundButton _evrenBtn = new(RoundButton.Style.Primary) { Text = "EVREN'e dön", AutoSize = true, Visible = false };
 
     // Ana sayfa: canlı durum kartları
     private readonly Meter _statMic = new() { Width = 200, Margin = new Padding(0, 12, 0, 10) };
@@ -101,7 +96,6 @@ public sealed partial class MainForm : Form
     private string? _asrName; // çalışan tanıma motoru (kayıttan); null: başlamadı
     private DateTime? _lastBeepAt;
     private bool _hasCable = true;
-    private bool _lastAppCapture;
     private int _wordCount, _lastBeeps;
 
     // Ses
@@ -126,10 +120,6 @@ public sealed partial class MainForm : Form
     // Sansür
     private readonly ComboBox _censorMode = Combo();
     private readonly TextBox _soundPath = new() { Width = 300 };
-    private readonly CheckedListBox _apps = new() { Width = 300, Height = 120, CheckOnClick = true, IntegralHeight = false };
-    private readonly Button _appsRefresh = new() { Text = "Yenile", AutoSize = true };
-    // Listede şu an görünmese de (uygulama kapalı) hariç tutulmaya devam edenler.
-    private readonly HashSet<string> _excludedNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly NumericUpDown _beepHz = Num(100, 8000, 100);
     private readonly TrackBar _beepVol = Track(100);
     private readonly NumericUpDown _pad = Num(0, 500, 20);
@@ -137,7 +127,6 @@ public sealed partial class MainForm : Form
     private readonly ComboBox _engine = Combo();
     private readonly TextBox _evrenKey = new() { Width = 420, UseSystemPasswordChar = true, PlaceholderText = "EVREN panelindeki API anahtarını yapıştırın" };
     private readonly CheckBox _censorGame = new() { Text = "Hoparlör sesini de sansürle (oyun, Discord, müzik)", AutoSize = true };
-    private readonly ComboBox _censorScope = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly CheckBox _logTranscript = new() { Text = "Duyulan konuşmayı Kayıt'a yaz (sorun giderme: kelime neden yakalanmadı?)", AutoSize = true };
     private readonly ComboBox _wModel = Combo();
     private readonly CheckBox _wGpu = new() { Text = "Ekran kartını kullan (NVIDIA, AMD, Intel; Vulkan)", AutoSize = true };
@@ -162,6 +151,7 @@ public sealed partial class MainForm : Form
     private readonly RoundButton _updateBtn = new(RoundButton.Style.Primary) { Text = "Güncelle", Size = new Size(120, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private UpdateCheck.Release? _release;
     private bool _updating, _wizardOpen;
+    private readonly CheckBox _homeAfterSave = new() { Text = "Ayarları kaydedince Ana Sayfa'ya dön", AutoSize = true };
     private readonly CheckBox _toTray = new() { Text = "Pencere kapatılınca sistem tepsisinde çalışmaya devam et", AutoSize = true };
     private readonly Label _modelLbl = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
     private readonly Button _modelBtn = new() { Text = "Modeli indir (~35 MB)", AutoSize = true };
@@ -230,7 +220,6 @@ public sealed partial class MainForm : Form
         UpdateModelState();
         UpdateWhisperState();
         UpdateVram();
-        WireAutoSave();
         SetupTray();
         _poller = new HotkeyPoller((action, pressed) => TryUi(() => OnHotkey(action, pressed)));
         _poller.SetBindings(Bindings(_cfg));

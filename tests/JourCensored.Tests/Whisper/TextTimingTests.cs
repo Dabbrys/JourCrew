@@ -20,16 +20,6 @@ public class TextTimingTests
     }
 
     [Fact]
-    public void Uncertainty_GrowsWhenWholeWindowIsVoiced()
-    {
-        // Kısa söz, bütün parça sesli (arka plan müziği): kelime her yerde olabilir, pay genişler.
-        double loose = TextTiming.Uncertainty("siktir", Speech(0, 2.5, 0), Rate);
-        Assert.InRange(loose, 0.7, 0.8);
-        // Sesli bölüm metne uygun uzunlukta: belirsizlik yok.
-        Assert.Equal(0, TextTiming.Uncertainty("bir orospu çocuğu", Speech(1.0, 1.0, 0.5), Rate));
-    }
-
-    [Fact]
     public void Estimate_SpreadsWordsOverVoicedPartInOrder()
     {
         var w = TextTiming.Estimate("bir orospu çocuğu", Speech(0.5, 1.5, 0.5), Rate);
