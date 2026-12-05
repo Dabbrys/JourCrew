@@ -39,12 +39,14 @@ public sealed partial class MainForm : Form
         ("start_stop", "Başlat / Durdur"),
         ("test_beep", "Test bip"),
         ("toggle_window", "Yayın Görüntüsü gizle / göster"),
+        ("return_evren", "EVREN'e dön (yedek Whisper'dan)"),
     };
 
     private static string HotkeyOf(AppConfig c, string action) => action switch
     {
         "mute" => c.PanicHotkey, "hold_mute" => c.HotkeyHoldMute, "hold_beep" => c.HotkeyHoldBeep,
         "start_stop" => c.HotkeyStartStop, "test_beep" => c.HotkeyTestBeep, "toggle_window" => c.HotkeyToggleWindow,
+        "return_evren" => c.HotkeyReturnEvren,
         _ => "",
     };
 
@@ -58,6 +60,7 @@ public sealed partial class MainForm : Form
             case "start_stop": c.HotkeyStartStop = key; break;
             case "test_beep": c.HotkeyTestBeep = key; break;
             case "toggle_window": c.HotkeyToggleWindow = key; break;
+            case "return_evren": c.HotkeyReturnEvren = key; break;
         }
     }
 
@@ -70,6 +73,8 @@ public sealed partial class MainForm : Form
     private readonly RoundButton _muteBtn = new() { Text = "Sustur", Enabled = false, AutoSize = true };
     private readonly RoundButton _testBtn = new() { Text = "Test bip", Enabled = false, AutoSize = true };
     private readonly RoundButton _hideBtn = new() { Text = "Görüntüyü gizle", Enabled = false, AutoSize = true };
+    // Yalnız EVREN düşüp yedek Whisper çalışırken görünür.
+    private readonly RoundButton _evrenBtn = new(RoundButton.Style.Primary) { Text = "EVREN'e dön", AutoSize = true, Visible = false };
 
     // Ana sayfa: canlı durum kartları
     private readonly Meter _statMic = new() { Width = 200, Margin = new Padding(0, 12, 0, 10) };

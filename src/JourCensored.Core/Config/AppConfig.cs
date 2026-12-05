@@ -96,6 +96,8 @@ public sealed class AppConfig
     [JsonPropertyName("hotkey_test_beep")] public string HotkeyTestBeep { get; set; } = "";
     /// <summary>Yayın Görüntüsü penceresini gizle / göster.</summary>
     [JsonPropertyName("hotkey_toggle_window")] public string HotkeyToggleWindow { get; set; } = "";
+    /// <summary>EVREN düşüp yedek Whisper'a geçildiyse yeniden EVREN'e dön.</summary>
+    [JsonPropertyName("hotkey_return_evren")] public string HotkeyReturnEvren { get; set; } = "";
     /// <summary>Yayın Görüntüsü ekran dışına gizlenmiş mi (Başlat'ta uygulanır).</summary>
     [JsonPropertyName("video_window_hidden")] public bool VideoWindowHidden { get; set; }
     /// <summary>Program açılınca sansürü başlat.</summary>

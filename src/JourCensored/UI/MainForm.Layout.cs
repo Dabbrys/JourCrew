@@ -162,18 +162,20 @@ public sealed partial class MainForm
         sidebar.Controls.Add(footer);
 
         // ---- üst çubuk
-        var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 6, RowCount = 1, Padding = new Padding(28, 18, 28, 10) };
+        var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 7, RowCount = 1, Padding = new Padding(28, 18, 28, 10) };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (int i = 0; i < 4; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _startBtn.Margin = Padding.Empty;
-        foreach (var b in new[] { _muteBtn, _testBtn, _hideBtn }) { b.Height = 40; b.Margin = new Padding(10, 0, 0, 0); }
+        foreach (var b in new[] { _evrenBtn, _muteBtn, _testBtn, _hideBtn }) { b.Height = 40; b.Margin = new Padding(10, 0, 0, 0); }
         top.Controls.Add(_startBtn, 0, 0);
         top.Controls.Add(_status, 1, 0);
-        top.Controls.Add(_muteBtn, 3, 0);
-        top.Controls.Add(_testBtn, 4, 0);
-        top.Controls.Add(_hideBtn, 5, 0);
+        top.Controls.Add(_evrenBtn, 3, 0);
+        top.Controls.Add(_muteBtn, 4, 0);
+        top.Controls.Add(_testBtn, 5, 0);
+        top.Controls.Add(_hideBtn, 6, 0);
+        _evrenBtn.Click += (_, _) => _audio?.ReturnToEvren();
         _startBtn.Click += (_, _) => { if (_audio is null && _video is null) StartAll(); else StopAll(); };
         _muteBtn.Click += (_, _) => ToggleMute();
         _testBtn.Click += (_, _) => _audio?.TestBeep();
