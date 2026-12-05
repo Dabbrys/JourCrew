@@ -16,7 +16,8 @@ internal sealed class FilteredGameCapture : IDisposable
 {
     private const int PollMs = 10, DiscoverMs = 1000, RetryMs = 10_000;
     private readonly string _deviceId;
-    private readonly string[] _excluded;
+    private volatile string[] _excluded;
+    private readonly HashSet<int> _skipLogged = new();
     private readonly int _rate;
     private readonly Action<string> _log;
     private readonly StreamMixer _mixer;
@@ -49,6 +50,13 @@ internal sealed class FilteredGameCapture : IDisposable
     }
 
     public void Start() => _thread.Start();
+
+    /// <summary>Yayın sürerken hariç tutulanları değiştirir; bir sonraki taramada (1 sn) uygulanır.</summary>
+    public void SetExcluded(string[] excluded)
+    {
+        _excluded = excluded;
+        _log($"Yayına gitmeyen uygulamalar: {(excluded.Length > 0 ? string.Join(", ", excluded) : "yok")}.");
+    }
 
     private void Run()
     {
@@ -101,6 +109,7 @@ internal sealed class FilteredGameCapture : IDisposable
     private bool Discover()
     {
         List<int> pids;
+        var skipped = new List<int>();
         var procs = ProcessTable();
         try
         {
@@ -116,7 +125,7 @@ internal sealed class FilteredGameCapture : IDisposable
                 if (s.IsSystemSoundsSession || s.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateExpired) continue;
                 list.Add((int)s.GetProcessID);
             }
-            pids = AppAudioPlan.Select(list, procs, _excluded, Environment.ProcessId);
+            pids = AppAudioPlan.Select(list, procs, _excluded, Environment.ProcessId, skipped);
         }
         catch (Exception e)
         {
@@ -124,7 +133,14 @@ internal sealed class FilteredGameCapture : IDisposable
             return true;
         }
 
-        foreach (var id in _apps.Keys.Where(id => !pids.Contains(id)).ToList()) Close(id);
+        var gone = _apps.Keys.Where(id => !pids.Contains(id)).ToList();
+        foreach (var id in gone) Close(id);
+        var removed = gone.Where(procs.ContainsKey).Select(p => Name(procs, p)).ToList(); // kapananlar değil, çıkarılanlar
+        if (removed.Count > 0) _log($"Yayından çıkarıldı: {string.Join(", ", removed)}.");
+        foreach (int pid in skipped)
+            if (_skipLogged.Add(pid))
+                _log($"Not: {Name(procs, pid)} yayına alınmıyor: yayına gitmeyen bir uygulamayı o başlatmış, onunla birlikte alınırdı " +
+                     "(kendi sesi de gitmez).");
         _chatIds = pids.Where(p => IsChatTree(procs, p)).ToHashSet();
         int opened = 0, errors = 0;
         string? lastError = null;

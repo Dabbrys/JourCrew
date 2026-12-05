@@ -161,7 +161,6 @@ public sealed partial class MainForm : Form
     private readonly RoundButton _updateBtn = new(RoundButton.Style.Primary) { Text = "Güncelle", Size = new Size(120, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right };
     private UpdateCheck.Release? _release;
     private bool _updating, _wizardOpen;
-    private readonly CheckBox _homeAfterSave = new() { Text = "Ayarları kaydedince Ana Sayfa'ya dön", AutoSize = true };
     private readonly CheckBox _toTray = new() { Text = "Pencere kapatılınca sistem tepsisinde çalışmaya devam et", AutoSize = true };
     private readonly Label _modelLbl = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
     private readonly Button _modelBtn = new() { Text = "Modeli indir (~35 MB)", AutoSize = true };
@@ -230,6 +229,7 @@ public sealed partial class MainForm : Form
         UpdateModelState();
         UpdateWhisperState();
         UpdateVram();
+        WireAutoSave();
         SetupTray();
         _poller = new HotkeyPoller((action, pressed) => TryUi(() => OnHotkey(action, pressed)));
         _poller.SetBindings(Bindings(_cfg));

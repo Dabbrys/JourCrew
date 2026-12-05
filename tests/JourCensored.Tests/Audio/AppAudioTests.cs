@@ -30,6 +30,24 @@ public class AppAudioPlanTests
     }
 
     [Fact]
+    public void Select_SkipsAncestorOfExcludedApp()
+    {
+        // Explorer'ın da oturumu var; ağacıyla alınsa Spotify (alt işlemi) yayına giderdi.
+        var skipped = new List<int>();
+        var pick = AppAudioPlan.Select(new[] { 1, 10, 21 }, Procs, new[] { "spotify" }, selfPid: 99, skipped);
+        Assert.Equal(new[] { 10 }, pick); // oyun, atası alınmadığı için kendi başına alınır
+        Assert.Equal(new[] { 1 }, skipped);
+    }
+
+    [Fact]
+    public void Select_SkipsAncestorOfSelf()
+    {
+        // Programın kendi çıkışı (CABLE) ata ağacıyla yakalanıp yankı yapmasın.
+        var pick = AppAudioPlan.Select(new[] { 1, 40 }, Procs, Array.Empty<string>(), selfPid: 99);
+        Assert.Equal(new[] { 40 }, pick);
+    }
+
+    [Fact]
     public void Select_UnknownProcessStillIncluded()
     {
         var pick = AppAudioPlan.Select(new[] { 555 }, Procs, new[] { "spotify" }, selfPid: 99);
