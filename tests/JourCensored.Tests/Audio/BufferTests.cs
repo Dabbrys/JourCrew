@@ -137,6 +137,19 @@ public class BufferTests
     }
 
     [Fact]
+    public void Censor_TakeStyleKeepsPendingIntervals()
+    {
+        // Yayın sürerken bip → sessizlik: bekleyen aralık yeni sesle sansürlenir.
+        var c = new Censor(Rate, padMs: 0, fadeMs: 1);
+        c.AddSamples(10, 30);
+        c.TakeStyle(new Censor(Rate, padMs: 0, mode: CensorMode.Silence));
+        Assert.Equal(CensorMode.Silence, c.Mode);
+        var block = Const(40, 0.3f);
+        c.Apply(block, 0, 40);
+        Assert.All(block[11..29], x => Assert.Equal(0f, x));
+    }
+
+    [Fact]
     public void Censor_SilenceModeZeroesInterval()
     {
         var c = new Censor(Rate, padMs: 0, fadeMs: 1, mode: CensorMode.Silence);

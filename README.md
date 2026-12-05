@@ -55,7 +55,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
      Listede yoksa **Yenile**. Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi kadar sonra yayına geçer.
    - **FPS**: 15–60 arası. Yayın için 30 genelde yeterli; 60 daha akıcı ama iki kat ekran kartı belleği ister. Tahmini bellek altında yazar.
    - **Çözünürlük**: 1080p (önerilen), 720p veya kaynak boyutu.
-6. **Yasaklı Kelimeler** sayfası: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyip **Kaydet**:
+6. **Yasaklı Kelimeler** sayfası: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyin (yazdıkça kaydedilir):
    ```
    kelime      <- yalnızca bu kelime
    kelime*     <- bu kökle başlayan her şey (kelimeler, kelimeyi, kelimeci...)
@@ -63,14 +63,14 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
    Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. Masum kelimelerle başlayan köklere dikkat: `göt*` "götür"ü, `am*` "ama"yı da yakalar; hazır liste bu yüzden onları tek tek yazar. Ya da masum kelimeyi sağdaki **İzin verilen** kutusuna yazın (ör. `götür*`): oraya yazılan kelime yasaklı listeye takılsa da bip'lenmez (`izinli_kelimeler.txt`).
 7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. **Ana Sayfa** canlı durumu (mikrofon, bip sayısı, fps, tanıma hızı), **Hazırlık** listesini (eksik bir şey varsa tıklayınca ilgili sayfa açılır) ve **Son olaylar**ı gösterir. **Hızlı ayarlar**'dan gecikme, sansür sesi, tanıma motoru, Whisper modeli ve görüntü kaynağı değiştirilebilir. Algılanan kelimeler kırmızı `[BİP]` satırları olarak görünür; tüm ayrıntı **Kayıt** sayfasındadır.
 
-Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner. Ayar sayfasında **Kaydet**'e basınca Ana Sayfa'ya dönülür (**Ayarlar → Ayarları kaydedince Ana Sayfa'ya dön** ile kapatılabilir).
+Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner. Kaydet düğmesi yoktur: her ayar değişince otomatik kaydedilir ve yayın sürüyorsa hemen uygulanır. Gecikme, ses seviyeleri, sansür sesi, görüntü kaynağı/kayması, imleç, kısayollar ve kelime listesi yayın durmadan değişir. Cihaz, tanıma motoru/modeli, ekran kartı, fps, çözünürlük ya da hoparlör sansürü değişirse program yayını kendisi yeniden başlatır (birkaç saniye sessizlik; Kayıt'ta nedeni yazar). Durdur → Başlat yapmanız gerekmez.
 
 ### EVREN bulut
 
 Oyun ekran kartını sonuna kadar kullanıyorsa ya da Whisper fps düşürüyorsa tanımayı buluta verin:
 
 1. **Sansür → Tanıma motoru → EVREN bulut**.
-2. **EVREN API anahtarı** kutusuna anahtarınızı yazıp **Kaydet**. Anahtar yalnız bu Windows kullanıcısı için şifreli (DPAPI) saklanır ve bir daha gösterilmez. Anahtarınızı kimseyle paylaşmayın; sohbete, GitHub'a veya ekran görüntüsüne koymayın.
+2. **EVREN API anahtarı** kutusuna anahtarınızı yapıştırıp Enter'a basın (ya da kutudan çıkın); otomatik kaydedilir. Anahtar yalnız bu Windows kullanıcısı için şifreli (DPAPI) saklanır ve bir daha gösterilmez. Anahtarınızı kimseyle paylaşmayın; sohbete, GitHub'a veya ekran görüntüsüne koymayın.
 3. **Yedek Whisper modeli**ni indirin (önerilir). EVREN'e ulaşılamazsa (internet, kredi bitti, anahtar geçersiz) mikrofon kısa süre susturulur ve yayın durmadan yerel Whisper'a geçilir. **Tanıma hızı** kartında turuncu **Whisper (yedek)** yazar. Hoparlör sansürü de aynı şekilde Whisper'a geçer. İnternet/kredi düzelince üst çubukta beliren **EVREN'e dön** düğmesine (ya da Ayarlar'da atanan kısayola) basın; yayın durmaz, EVREN'e ulaşılamazsa Whisper'la devam edilir. Yedek model yoksa mikrofon güvenlik için susturulur.
 
 - Ses 2,5 sn'lik parçalar halinde saniyede bir gönderilir. Sessiz anlar gönderilmez. Bir istek genelde 0,5–0,9 sn sürer; 2000 ms gecikme yeterlidir.

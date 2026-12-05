@@ -57,7 +57,7 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
      If it isn't listed, press **Yenile** (Refresh). The source can be changed while streaming; the new source reaches the stream after the delay.
    - **FPS**: 15–60. 30 is usually enough for streaming; 60 is smoother but needs twice the GPU memory. The estimated memory is shown below.
    - **Çözünürlük** (Resolution): 1080p (recommended), 720p or source size.
-6. **Yasaklı Kelimeler** (Banned Words) page (left menu): press **Hazır Türkçe küfür listesini ekle** (Add the ready-made Turkish profanity list), then add your own words and press **Kaydet** (Save):
+6. **Yasaklı Kelimeler** (Banned Words) page (left menu): press **Hazır Türkçe küfür listesini ekle** (Add the ready-made Turkish profanity list), then add your own words (saved as you type):
    ```
    word      <- only this word
    word*     <- everything starting with this root (words, wordy, ...)
@@ -65,14 +65,14 @@ Nothing else (no Python, .NET or OBS install). Keep your graphics driver up to d
    Turkish words take suffixes, so putting `*` after the root is recommended. Beware of roots that start innocent words: `göt*` also catches "götür" (carry), `am*` also catches "ama" (but); the ready-made list writes those forms out one by one for that reason. Or write the innocent word in the **İzin verilen** (Allowed) box on the right (e.g. `götür*`): words there are never beeped, even if the banned list matches them (`izinli_kelimeler.txt`). You can add words in any language.
 7. **▶ Başlat** (Start). The **Yayın Görüntüsü** (Stream View) window opens. **Ana Sayfa** (Home) shows live status (mic, beep count, fps, recognition speed), the **Hazırlık** (Setup) checklist (click a missing item to open the page that fixes it) and **Son olaylar** (Recent events). **Hızlı ayarlar** (Quick settings) change the delay, censor sound, recognition engine, Whisper model and video source. Detected words appear as red `[BİP]` lines; full details are on the **Kayıt** (Log) page.
 
-Settings are saved as `config.json` and words as `yasakli_kelimeler.txt` next to the exe. Models are downloaded into the `models` folder. Pressing **Kaydet** (Save) on a settings page returns to Home (turn off under **Ayarlar → Ayarları kaydedince Ana Sayfa'ya dön**).
+Settings are saved as `config.json` and words as `yasakli_kelimeler.txt` next to the exe. Models are downloaded into the `models` folder. There is no Save button: every setting is saved automatically and, while streaming, applied immediately. Delay, volumes, censor sound, video source/offset, cursor, hotkeys and the word list change without stopping the stream. If a device, the recognition engine/model, GPU, fps, resolution or speaker censoring changes, the program restarts the stream by itself (a few seconds of silence; the log says why). No need to press Stop → Start.
 
 ### EVREN cloud
 
 If the game uses the GPU fully or Whisper lowers fps, move recognition to the cloud:
 
 1. **Sansür → Tanıma motoru → EVREN bulut**.
-2. Enter your key in **EVREN API anahtarı** (EVREN API key) and press **Kaydet** (Save). The key is stored encrypted (DPAPI) for this Windows user only and is never shown again. Don't share your key; never paste it into a chat, GitHub or a screenshot.
+2. Enter your key in **EVREN API anahtarı** (EVREN API key) then press Enter (or leave the box); it is saved automatically. The key is stored encrypted (DPAPI) for this Windows user only and is never shown again. Don't share your key; never paste it into a chat, GitHub or a screenshot.
 3. Download the **Yedek Whisper modeli** (backup Whisper model; recommended). If EVREN can't be reached (internet, no credits, invalid key), the mic is muted briefly and the program switches to local Whisper without stopping the stream. The **Tanıma hızı** (Recognition speed) card then shows an orange **Whisper (yedek)**. Speaker censoring falls back to Whisper the same way. Once internet/credits are back, press the **EVREN'e dön** (Back to EVREN) button that appears in the top bar, or its hotkey; the stream keeps running, and if EVREN is still unreachable Whisper stays on. Without a backup model the mic stays muted for safety.
 
 - Audio is sent in 2.5 s chunks once a second. Silence is not sent. A request usually takes 0.5–0.9 s; a 2000 ms delay is enough.

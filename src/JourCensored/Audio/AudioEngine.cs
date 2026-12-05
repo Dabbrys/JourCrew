@@ -363,6 +363,27 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Yayın durmadan uygulanabilen ayarları uygular: ses seviyeleri, sansür sesi,
+    /// (EVREN seçiliyken) yedek Whisper modeli.
+    /// </summary>
+    public void ApplyLive(AppConfig c)
+    {
+        _cfg.MicVolume = c.MicVolume; // Fill her çağrıda okur
+        _cfg.GameVolume = c.GameVolume;
+        if (_cfg.AsrEngine == "evren") { _cfg.WhisperModel = c.WhisperModel; _cfg.WhisperGpu = c.WhisperGpu; } // yedek için
+        if (LiveSettings.CensorStyleChanged(_cfg, c))
+        {
+            _cfg.CensorMode = c.CensorMode;
+            _cfg.CensorSound = c.CensorSound;
+            _cfg.BeepHz = c.BeepHz;
+            _cfg.BeepVolume = c.BeepVolume;
+            _cfg.PadMs = c.PadMs;
+            _censor.TakeStyle(CensorFactory.Create(_cfg, _log));
+            _gameCensor.TakeStyle(CensorFactory.Create(_cfg, _ => { }));
+        }
+    }
+
     /// <summary>EVREN seçiliyken mikrofon ya da hoparlör yedek Whisper'da (veya durmuş) mı.</summary>
     public bool OnBackup =>
         Running && _cfg.AsrEngine == "evren" &&
