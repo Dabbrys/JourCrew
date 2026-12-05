@@ -121,7 +121,7 @@ public sealed partial class MainForm
         // Sayfa açılınca ilk kutu seçili (mavi) görünmesin: odak menü düğmesinde kalsın.
         if (_nav.TryGetValue(name, out var navBtn)) ActiveControl = navBtn;
         if (name == PHome) UpdateDashboard();
-        // Kayıt'ta ayar yok; Yasaklı Kelimeler'in kendi Kaydet düğmesi var (iki "Kaydet" karışıyordu).
+        // Kayıt'ta ayar yok; kelime listeleri kendi bilgi satırında kaydedildiğini gösterir.
         if (_saveBar is not null) _saveBar.Visible = name is not (PLog or PWords);
     }
 
@@ -162,18 +162,20 @@ public sealed partial class MainForm
         sidebar.Controls.Add(footer);
 
         // ---- üst çubuk
-        var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 6, RowCount = 1, Padding = new Padding(28, 18, 28, 10) };
+        var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 7, RowCount = 1, Padding = new Padding(28, 18, 28, 10) };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (int i = 0; i < 4; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _startBtn.Margin = Padding.Empty;
-        foreach (var b in new[] { _muteBtn, _testBtn, _hideBtn }) { b.Height = 40; b.Margin = new Padding(10, 0, 0, 0); }
+        foreach (var b in new[] { _evrenBtn, _muteBtn, _testBtn, _hideBtn }) { b.Height = 40; b.Margin = new Padding(10, 0, 0, 0); }
         top.Controls.Add(_startBtn, 0, 0);
         top.Controls.Add(_status, 1, 0);
-        top.Controls.Add(_muteBtn, 3, 0);
-        top.Controls.Add(_testBtn, 4, 0);
-        top.Controls.Add(_hideBtn, 5, 0);
+        top.Controls.Add(_evrenBtn, 3, 0);
+        top.Controls.Add(_muteBtn, 4, 0);
+        top.Controls.Add(_testBtn, 5, 0);
+        top.Controls.Add(_hideBtn, 6, 0);
+        _evrenBtn.Click += (_, _) => _audio?.ReturnToEvren();
         _startBtn.Click += (_, _) => { if (_audio is null && _video is null) StartAll(); else StopAll(); };
         _muteBtn.Click += (_, _) => ToggleMute();
         _testBtn.Click += (_, _) => _audio?.TestBeep();
@@ -283,15 +285,13 @@ public sealed partial class MainForm
         lists.Controls.Add(_words, 0, 1);
         lists.Controls.Add(_allow, 1, 1);
         kel.Controls.Add(lists, 0, 0);
-        var saveW = new Button { Text = "Kaydet", AutoSize = true };
         var checkW = new Button { Text = "Model sözlüğünde kontrol et", AutoSize = true };
         var addDefault = new Button { Text = "Hazır Türkçe küfür listesini ekle", AutoSize = true };
         addDefault.Click += (_, _) => AddDefaultProfanity();
-        saveW.Click += (_, _) => SaveWords();
         checkW.Click += (_, _) => CheckWords();
         _words.TextChanged += (_, _) => CountWords();
         _allow.TextChanged += (_, _) => CountWords();
-        var wordsBar = Flow(saveW, addDefault, checkW, _wordsInfo);
+        var wordsBar = Flow(addDefault, checkW, _wordsInfo);
         wordsBar.Margin = new Padding(0, 10, 0, 0);
         kel.Controls.Add(wordsBar, 0, 1);
         AddPage(PWords, Page(PWords, "Her satıra bir kelime; ekli halleri için kökün sonuna * koyun (ör. kelime*). Masum kelimeleri (götür*, ama) sağa yazın.", kel));
@@ -357,7 +357,6 @@ public sealed partial class MainForm
         Row(gen, "", _checkUpdates);
         Section(gen, "Pencere");
         Row(gen, "", _toTray);
-        Row(gen, "", _homeAfterSave);
         Section(gen, "Vosk (eski, hafif motor)");
         Row(gen, "Konuşma modeli", Flow(_modelLbl, _modelBtn, _modelBar));
         _modelBtn.Click += async (_, _) => await DownloadModel();
@@ -366,9 +365,7 @@ public sealed partial class MainForm
 
         // ---- alt çubuk
         var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, Padding = new Padding(28, 6, 28, 12), FlowDirection = FlowDirection.RightToLeft };
-        var save = new RoundButton(RoundButton.Style.Secondary) { Text = "Ayarları kaydet", AutoSize = true, Margin = Padding.Empty };
-        save.Click += (_, _) => SaveSettings(showStatus: true);
-        bottom.Controls.Add(save);
+        bottom.Controls.Add(_saveNote);
         _saveBar = bottom;
 
         var main = new Panel { Dock = DockStyle.Fill };
@@ -437,7 +434,7 @@ public sealed partial class MainForm
             segs.Controls.Add(b, i, 0);
         }
         var qHint = new Label { AutoSize = true, Font = Theme.Small, ForeColor = Theme.Faint, Margin = new Padding(0, 12, 0, 0), MaximumSize = new Size(320, 0),
-            Text = "Gecikme ve kaynak hemen değişir; diğerleri bir sonraki Başlat'ta etkinleşir." };
+            Text = "Değişiklikler otomatik kaydedilir ve hemen uygulanır; motor ya da model değişirse yayın birkaç saniyeliğine yeniden başlar." };
         foreach (var c in new Control[] { Heading("Hızlı ayarlar"), delayHead, _qDelay, QLabel("Sansür sesi"), segs,
                                           QLabel("Tanıma motoru"), _qEngine, _qModelLbl, _qModel, QLabel("Görüntü kaynağı"), _qSource, qHint })
         {

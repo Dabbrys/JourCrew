@@ -16,8 +16,15 @@ public sealed partial class MainForm
         File.WriteAllText(_cfg.WordsFile, _words.Text);
         File.WriteAllText(_cfg.AllowFile, _allow.Text);
         CountWords();
-        if (_audio is { } a)
-            _wordsInfo.Text += a.ReloadsWordsLive ? " — yaklaşık 1 sn içinde geçerli olur." : " — etkin olması için Durdur → Başlat yapın.";
+        _wordsInfo.Text += " — kaydedildi";
+        if (_audio is not { } a) return;
+        if (a.ReloadsWordsLive) _wordsInfo.Text += ", yaklaşık 1 sn içinde geçerli olur.";
+        else
+        {
+            // Vosk kelimeleri başlarken derler: yayını kendisi yeniden başlatsın.
+            _wordsInfo.Text += ", yayın yeniden başlatılıyor (Vosk).";
+            ScheduleRestart("kelime listesi");
+        }
     }
 
     private void CountWords()

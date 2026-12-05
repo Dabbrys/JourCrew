@@ -55,7 +55,7 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
      Listede yoksa **Yenile**. Yayın sürerken de değiştirilebilir; yeni kaynak gecikme süresi kadar sonra yayına geçer.
    - **FPS**: 15–60 arası. Yayın için 30 genelde yeterli; 60 daha akıcı ama iki kat ekran kartı belleği ister. Tahmini bellek altında yazar.
    - **Çözünürlük**: 1080p (önerilen), 720p veya kaynak boyutu.
-6. **Yasaklı Kelimeler** sayfası: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyip **Kaydet**:
+6. **Yasaklı Kelimeler** sayfası: **Hazır Türkçe küfür listesini ekle**'ye basın, sonra kendi kelimelerinizi ekleyin (yazdıkça kaydedilir):
    ```
    kelime      <- yalnızca bu kelime
    kelime*     <- bu kökle başlayan her şey (kelimeler, kelimeyi, kelimeci...)
@@ -63,15 +63,15 @@ Başka hiçbir şey gerekmez (Python, .NET veya OBS kurulumu yok). Ekran kartı 
    Türkçede kelimeler ek aldığı için kökün sonuna `*` koymanız önerilir. Masum kelimelerle başlayan köklere dikkat: `göt*` "götür"ü, `am*` "ama"yı da yakalar; hazır liste bu yüzden onları tek tek yazar. Ya da masum kelimeyi sağdaki **İzin verilen** kutusuna yazın (ör. `götür*`): oraya yazılan kelime yasaklı listeye takılsa da bip'lenmez (`izinli_kelimeler.txt`).
 7. **▶ Başlat**. **Yayın Görüntüsü** penceresi açılır. **Ana Sayfa** canlı durumu (mikrofon, bip sayısı, fps, tanıma hızı), **Hazırlık** listesini (eksik bir şey varsa tıklayınca ilgili sayfa açılır) ve **Son olaylar**ı gösterir. **Hızlı ayarlar**'dan gecikme, sansür sesi, tanıma motoru, Whisper modeli ve görüntü kaynağı değiştirilebilir. Algılanan kelimeler kırmızı `[BİP]` satırları olarak görünür; tüm ayrıntı **Kayıt** sayfasındadır.
 
-Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner. Ayar sayfasında **Kaydet**'e basınca Ana Sayfa'ya dönülür (**Ayarlar → Ayarları kaydedince Ana Sayfa'ya dön** ile kapatılabilir).
+Ayarlar `config.json`, kelimeler `yasakli_kelimeler.txt` olarak exe'nin yanına kaydedilir. Modeller `models` klasörüne iner. Kaydet düğmesi yoktur: her ayar değişince otomatik kaydedilir ve yayın sürüyorsa hemen uygulanır. Gecikme, ses seviyeleri, sansür sesi, görüntü kaynağı/kayması, imleç, kısayollar ve kelime listesi yayın durmadan değişir. Cihaz, tanıma motoru/modeli, ekran kartı, fps, çözünürlük ya da hoparlör sansürü değişirse program yayını kendisi yeniden başlatır (birkaç saniye sessizlik; Kayıt'ta nedeni yazar). Durdur → Başlat yapmanız gerekmez.
 
 ### EVREN bulut
 
 Oyun ekran kartını sonuna kadar kullanıyorsa ya da Whisper fps düşürüyorsa tanımayı buluta verin:
 
 1. **Sansür → Tanıma motoru → EVREN bulut**.
-2. **EVREN API anahtarı** kutusuna anahtarınızı yazıp **Kaydet**. Anahtar yalnız bu Windows kullanıcısı için şifreli (DPAPI) saklanır ve bir daha gösterilmez. Anahtarınızı kimseyle paylaşmayın; sohbete, GitHub'a veya ekran görüntüsüne koymayın.
-3. **Yedek Whisper modeli**ni indirin (önerilir). EVREN'e ulaşılamazsa (internet, kredi bitti, anahtar geçersiz) mikrofon kısa süre susturulur ve yayın durmadan yerel Whisper'a geçilir. **Tanıma hızı** kartında turuncu **Whisper (yedek)** yazar. EVREN'e dönmek için **Durdur → Başlat**. Yedek model yoksa mikrofon güvenlik için susturulur.
+2. **EVREN API anahtarı** kutusuna anahtarınızı yapıştırıp Enter'a basın (ya da kutudan çıkın); otomatik kaydedilir. Anahtar yalnız bu Windows kullanıcısı için şifreli (DPAPI) saklanır ve bir daha gösterilmez. Anahtarınızı kimseyle paylaşmayın; sohbete, GitHub'a veya ekran görüntüsüne koymayın.
+3. **Yedek Whisper modeli**ni indirin (önerilir). EVREN'e ulaşılamazsa (internet, kredi bitti, anahtar geçersiz) mikrofon kısa süre susturulur ve yayın durmadan yerel Whisper'a geçilir. **Tanıma hızı** kartında turuncu **Whisper (yedek)** yazar. Hoparlör sansürü de aynı şekilde Whisper'a geçer. İnternet/kredi düzelince üst çubukta beliren **EVREN'e dön** düğmesine (ya da Ayarlar'da atanan kısayola) basın; yayın durmaz, EVREN'e ulaşılamazsa Whisper'la devam edilir. Yedek model yoksa mikrofon güvenlik için susturulur.
 
 - Ses 2,5 sn'lik parçalar halinde saniyede bir gönderilir. Sessiz anlar gönderilmez. Bir istek genelde 0,5–0,9 sn sürer; 2000 ms gecikme yeterlidir.
 - Ücret ses dakikası başınadır (0,011342 kredi/dk; hafta içi 09–18 arası 2 katı). Sürekli konuşulan bir yayın saati en fazla ~1,7 kredi tutar. Kayıt'ta 10 dakikada bir gönderilen süre, tahmini kredi ve kalan kredi yazar.
@@ -134,7 +134,7 @@ Sanal kablonun ve Live Studio'nun kendi küçük gecikmeleri yüzünden 50–150
 - **Görüntü yalnız fare oynayınca akıcı**: Oyun ekranı kaplayınca Windows ekranı çizmeyi bırakır (özellikle yüksek Hz monitörlerde). **Görüntü → Akıcı yakalama** açık olmalı (varsayılan açık): her monitörün köşesine görünmez 1 piksel koyup Windows'u çizmeye zorlar.
 - **Program kapandı / çöktü**: Whisper ayrı bir işlemde çalışır; ekran kartı sürücüsü veya Whisper çökerse program kapanmaz. Mikrofon güvenlik için kısa süre susturulur, Whisper yeniden başlar (ekran kartında üst üste çökerse işlemciye geçer) ve Kayıt'ta `Whisper işlemi beklenmedik şekilde kapandı` yazar. Program yine de kapanırsa bir sonraki açılışta nedenini (Windows'un kaydıyla birlikte) Kayıt sayfasında gösterir. **Kayıt → Kayıt klasörünü aç**'taki `jourcensored.log` ve `cokme-*.txt` dosyalarını gönderin.
 - **`!! GEÇ KALINDI` / `!! KISMEN GEÇ` uyarısı**: Kelime (ya da başı) yayına çıktıktan sonra yakalandı. Gecikmeyi **Tanıma hızı** kartında yazan önerilen değere çıkarın veya daha hızlı Whisper modeli seçin.
-- **EVREN durdu / Whisper (yedek) çalışıyor**: Kayıt'taki `UYARI: EVREN durdu (...)` satırı nedenini yazar (anahtar geçersiz, kredi bitti, art arda 3 kez ulaşılamadı). İnterneti ve kredinizi kontrol edip **Durdur → Başlat** yapın. EVREN seçiliyken Whisper yalnız bu durumda çalışır; ikisi aynı anda çalışmaz.
+- **EVREN durdu / Whisper (yedek) çalışıyor**: Kayıt'taki `UYARI: EVREN durdu (...)` satırı nedenini yazar (anahtar geçersiz, kredi bitti, art arda 4 kez ulaşılamadı). İnterneti ve kredinizi kontrol edip **EVREN'e dön** düğmesine basın. EVREN seçiliyken Whisper yalnız bu durumda çalışır; geçişteki birkaç saniye dışında ikisi aynı anda çalışmaz.
 - **Kelime yakalanmıyor**: **Sansür → Duyulan konuşmayı Kayıt'a yaz**'ı açıp Başlat'a basın. Kayıt'ta `Duyulan: ...` satırları Whisper'ın ne duyduğunu gösterir (listede olanlar `[köşeli]`). Kelime farklı yazılıyorsa o yazılışı ya da kökünü (`*` ile) listeye ekleyin. Net ve normal hızda konuşmak isabeti artırır.
 - **Whisper ekran kartında başlamıyor** (Kayıt'ta "işlemcide çalışıyor" uyarısı): Altındaki `tanı:` satırları nedenini gösterir (`devices = 1`: ekran kartı bulunamadı; `Couldn't load dependency`: dosya yüklenemedi). Ekran kartı sürücüsünü güncelleyin. İşlemcide çalışırken **Hızlı** model ve 3000 ms gecikme kullanın.
 - **Yanlış yere bip**: Çok kısa kökler (`a*` gibi) kullanmayın. Vosk'ta "Yalnızca listedeki kelimeleri ara" açıkken benzer sesli kelimeler yasaklı sanılabilir.

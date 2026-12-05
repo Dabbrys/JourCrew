@@ -10,15 +10,16 @@ public sealed class Censor
 {
     private readonly object _lock = new();
     private readonly List<(long A, long B)> _intervals = new();
-    private readonly int _pad;
     private readonly int _fade;
-    private readonly float[]? _sound;
+    // Sansür sesi yayın sürerken değiştirilebilir (bekleyen aralıklar korunur): tek nesne, birlikte değişir.
+    private sealed record Style(int Pad, double BeepHz, float Gain, CensorMode Mode, float[]? Sound);
+    private volatile Style _style;
 
     public int Rate { get; }
-    public double BeepHz { get; }
+    public double BeepHz => _style.BeepHz;
     /// <summary>Bip ve ses dosyasının seviyesi.</summary>
-    public float Gain { get; }
-    public CensorMode Mode { get; }
+    public float Gain => _style.Gain;
+    public CensorMode Mode => _style.Mode;
 
     public Censor(int rate, double padMs = 80, double beepHz = 1000, float gain = 0.25f,
                   double fadeMs = 5, CensorMode mode = CensorMode.Beep, float[]? sound = null)
@@ -26,12 +27,18 @@ public sealed class Censor
         if (mode == CensorMode.Sound && (sound is null || sound.Length == 0))
             throw new ArgumentException("Ses dosyası modu için ses verisi gerekli", nameof(sound));
         Rate = rate;
-        _pad = (int)(rate * padMs / 1000);
-        BeepHz = beepHz;
-        Gain = gain;
-        Mode = mode;
-        _sound = sound;
+        _style = new Style((int)(rate * padMs / 1000), beepHz, gain, mode, sound);
         _fade = Math.Max(1, (int)(rate * fadeMs / 1000));
+    }
+
+    /// <summary>
+    /// Sansür sesini (mod, bip sıklığı/seviyesi, ses dosyası, pay) <paramref name="from"/>'dan alır;
+    /// bekleyen aralıklar korunur. Yayın sürerken ayar değişince çağrılır.
+    /// </summary>
+    public void TakeStyle(Censor from)
+    {
+        if (from.Rate != Rate) throw new ArgumentException("Örnekleme hızları farklı", nameof(from));
+        _style = from._style;
     }
 
     public int PendingCount { get { lock (_lock) return _intervals.Count; } }
@@ -57,13 +64,13 @@ public sealed class Censor
     }
 
     public (long A, long B) AddSeconds(double startS, double endS) =>
-        AddSamples(Math.Max(0, (long)(startS * Rate) - _pad), (long)(endS * Rate) + _pad);
+        AddSamples(Math.Max(0, (long)(startS * Rate) - _style.Pad), (long)(endS * Rate) + _style.Pad);
 
-    private float Replacement(long idx) => Mode switch
+    private float Replacement(Style st, long idx) => st.Mode switch
     {
         CensorMode.Silence => 0f,
-        CensorMode.Sound => Gain * _sound![(int)(idx % _sound.Length)],
-        _ => (float)(Gain * Math.Sin(2 * Math.PI * BeepHz * idx / Rate)),
+        CensorMode.Sound => st.Gain * st.Sound![(int)(idx % st.Sound.Length)],
+        _ => (float)(st.Gain * Math.Sin(2 * Math.PI * st.BeepHz * idx / Rate)),
     };
 
     /// <summary>
@@ -89,6 +96,7 @@ public sealed class Censor
             hits = _intervals.Where(iv => iv.A < end).ToArray();
         }
         if (hits.Length == 0) return 0;
+        var st = _style;
         int count = 0;
         for (int i = 0; i < real; i++)
         {
@@ -101,7 +109,7 @@ public sealed class Censor
                 if (ramp > m) m = ramp;
             }
             if (m <= 0) continue;
-            float r = Replacement(idx);
+            float r = Replacement(st, idx);
             for (int ch = 0; ch < channels; ch++)
             {
                 int j = i * channels + ch;
