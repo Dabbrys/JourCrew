@@ -19,6 +19,16 @@ public class ConfigTests
         Assert.True(cfg.GameAudio);
         Assert.True(cfg.HomeAfterSave);
         Assert.False(cfg.CensorGameAudio); // ek yük/kredi: kullanıcı açar
+        Assert.Equal("Spotify", cfg.ExcludeApps); // telifli müzik yayına gitmesin
+    }
+
+    [Fact]
+    public void Config_ExcludeAppsRoundTrips()
+    {
+        var path = TempPath();
+        new AppConfig { ExcludeApps = "" }.Save(path);
+        Assert.Contains("\"exclude_apps\": \"\"", File.ReadAllText(path));
+        Assert.Equal("", AppConfig.Load(path).Config.ExcludeApps);
     }
 
     [Fact]

@@ -21,6 +21,7 @@ public sealed partial class MainForm
         _keepComp.Checked = _cfg.KeepComposition;
         _censorMode.SelectedIndex = _cfg.CensorMode switch { "silence" => 1, "sound" => 2, _ => 0 };
         _soundPath.Text = _cfg.CensorSound;
+        _excludeApps.Text = _cfg.ExcludeApps;
         _beepHz.Value = Clamp(_beepHz, _cfg.BeepHz);
         _beepVol.Value = (int)Math.Round(_cfg.BeepVolume * 100);
         _pad.Value = Clamp(_pad, _cfg.PadMs);
@@ -64,6 +65,7 @@ public sealed partial class MainForm
         c.KeepComposition = _keepComp.Checked;
         c.CensorMode = _censorMode.SelectedIndex switch { 1 => "silence", 2 => "sound", _ => "beep" };
         c.CensorSound = _soundPath.Text.Trim();
+        c.ExcludeApps = string.Join(", ", AppAudioPlan.ParseNames(_excludeApps.Text).Select(n => n.Length > 0 ? char.ToUpperInvariant(n[0]) + n[1..] : n));
         c.BeepHz = (double)_beepHz.Value;
         c.BeepVolume = _beepVol.Value / 100.0;
         c.PadMs = (double)_pad.Value;

@@ -79,6 +79,10 @@ If the game uses the GPU fully or Whisper lowers fps, move recognition to the cl
 - You pay per audio minute (0.011342 credits/min; double on weekdays 09–18 Istanbul time). An hour of continuous speech costs at most ~1.7 credits. Every 10 minutes the log shows the audio sent, estimated credits and remaining credits.
 - The model gives no word timings, so they are estimated from the audio; the beep gets an extra 0.3 s before and after the word.
 
+### Keeping Spotify off the stream
+
+**Ses → Yayına gitmeyen uygulamalar** (apps kept off the stream; default `Spotify`): you still hear these apps in your headphones, but they don't go to the stream or to speaker censoring (so TikTok doesn't mute the stream for copyrighted music). List several with commas (e.g. `Spotify, chrome`). The program captures each app playing on the game audio device separately; a newly started app joins the stream within 2 s and the log shows `Yayına eklendi: ...`. Needs Windows 11; on Windows 10, or if it fails, the whole game audio device goes to the stream (noted in the log). Clear the box to get the old behaviour. Windows notification sounds also stay off the stream in this mode.
+
 ### Censoring speaker audio
 
 Turn on **Sansür → Hoparlör sesini de sansürle** (also censor speaker audio) to recognise speech coming from your speakers too (friends on Discord, game dialogue, song lyrics) and beep it on the stream; you still hear it normally. **Ses → Oyun sesi** (game audio) must be on. A second recogniser runs with the same engine as the mic: GPU load with Whisper, or credits with EVREN, roughly double. Accuracy drops amid music and effects, so false beeps can happen. In the log this recogniser's lines show `[Hoparlör]` and its beeps `[BİP] (hoparlör)`.

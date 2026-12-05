@@ -120,6 +120,7 @@ public sealed partial class MainForm : Form
     // Sansür
     private readonly ComboBox _censorMode = Combo();
     private readonly TextBox _soundPath = new() { Width = 300 };
+    private readonly TextBox _excludeApps = new() { Width = 300, PlaceholderText = "ör. Spotify, chrome" };
     private readonly NumericUpDown _beepHz = Num(100, 8000, 100);
     private readonly TrackBar _beepVol = Track(100);
     private readonly NumericUpDown _pad = Num(0, 500, 20);

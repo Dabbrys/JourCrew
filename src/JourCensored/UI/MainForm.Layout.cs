@@ -199,6 +199,10 @@ public sealed partial class MainForm
         Section(ses, "Gecikme ve seviye");
         Row(ses, "Gecikme (ms)", _delay, Hint("kelimenin tanınması için ses ve görüntü bu kadar bekletilir"));
         Row(ses, "", _gameOn);
+        Row(ses, "Yayına gitmeyen uygulamalar", _excludeApps,
+            Hint("Virgülle ayırın (ör. Spotify). Kulaklıkta duyarsınız, yayına ve hoparlör sansürüne gitmez (telifli müzik).\n" +
+                 "Windows 11 gerekir; boş bırakılırsa oyun sesi cihazının tamamı yayına gider. Bir sonraki Başlat'ta etkinleşir."));
+        _gameOn.CheckedChanged += (_, _) => _excludeApps.Enabled = _gameOn.Checked;
         Row(ses, "Mikrofon seviyesi", _micVol, Pct(_micVol));
         Row(ses, "Oyun sesi seviyesi", _gameVol, Pct(_gameVol));
         AddPage(PAudio, Page(PAudio, "Mikrofon, oyun sesi ve yayına giden çıkış", ses));

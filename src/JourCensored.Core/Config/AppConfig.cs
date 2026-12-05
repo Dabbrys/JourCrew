@@ -54,6 +54,12 @@ public sealed class AppConfig
     /// <summary>Hoparlör sesini (oyun, Discord, müzik) de tanıyıp sansürle; ikinci bir tanıyıcı çalışır.</summary>
     [JsonPropertyName("censor_game_audio")] public bool CensorGameAudio { get; set; }
 
+    /// <summary>
+    /// Oyun sesinden çıkarılan uygulamalar (virgülle; ör. "Spotify"): kulaklıkta duyulur, yayına gitmez.
+    /// Boşsa oyun sesi cihazının tamamı yakalanır (eski davranış). Windows 11 gerekir.
+    /// </summary>
+    [JsonPropertyName("exclude_apps")] public string ExcludeApps { get; set; } = "Spotify";
+
     public static readonly string[] WhisperModels =
         { "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3-turbo-q8", "large-v3" };
 
@@ -121,6 +127,7 @@ public sealed class AppConfig
     {
         Fps = Math.Clamp(Fps, MinFps, MaxFps);
         if (string.IsNullOrWhiteSpace(AllowFile)) AllowFile = "izinli_kelimeler.txt";
+        ExcludeApps ??= ""; // elle düzenlenmiş dosyada null
         DelayMs = Math.Clamp(DelayMs, 300, MaxDelayMs);
         VideoOffsetMs = Math.Clamp(VideoOffsetMs, -MaxOffsetMs, MaxOffsetMs);
         MicVolume = Math.Clamp(MicVolume, 0, 2);

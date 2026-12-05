@@ -31,6 +31,7 @@ public sealed class AudioEngine : IDisposable
     private float[] _gameMono = Array.Empty<float>();
     private WasapiCapture? _mic;
     private WasapiLoopbackCapture? _game;
+    private FilteredGameCapture? _appGame; // hariç tutulan uygulamalar varken: uygulama uygulama yakalama
     private WasapiOut? _out;
     private LinearResampler? _micResampler, _gameResampler;
     private int _stopping;
@@ -198,11 +199,22 @@ public sealed class AudioEngine : IDisposable
                 var gameDev = Devices.FindSpeaker(_cfg.GameDevice);
                 if (gameDev.ID == outDev.ID)
                     throw new InvalidOperationException("Oyun sesi cihazı ile çıkış cihazı aynı olamaz (ses kendine döner).");
-                _log($"Oyun sesi: {gameDev.FriendlyName} (loopback)");
-                _game = new WasapiLoopbackCapture(gameDev);
-                _gameResampler = MakeResampler(_game.WaveFormat, 2);
-                _game.DataAvailable += OnGameData;
-                _game.RecordingStopped += OnDeviceStopped;
+                var excluded = AppAudioPlan.ParseNames(_cfg.ExcludeApps);
+                if (excluded.Length > 0 && AppLoopback.Supported)
+                {
+                    _log($"Oyun sesi: {gameDev.FriendlyName} (uygulama uygulama; yayına gitmeyen: {string.Join(", ", excluded)})");
+                    _appGame = new FilteredGameCapture(gameDev.ID, excluded, _rate, _log);
+                    _appGame.DataAvailable += st => { if (Running) PushGame(st); };
+                    _appGame.Failed += why => new Thread(() => FallBackToDeviceLoopback(gameDev.ID, why)) { IsBackground = true }.Start();
+                }
+                else
+                {
+                    if (excluded.Length > 0)
+                        _log($"Not: Uygulama hariç tutma ({string.Join(", ", excluded)}) Windows 11 ister; bu Windows'ta oyun sesi cihazının tamamı yayına gidiyor. " +
+                             "Spotify'ı yayından çıkarmak için Windows ses ayarlarında onu başka bir çıkışa yönlendirin.");
+                    _log($"Oyun sesi: {gameDev.FriendlyName} (loopback)");
+                    StartDeviceLoopback(gameDev);
+                }
             }
 
             _out = new WasapiOut(outDev, AudioClientShareMode.Shared, true, 50);
@@ -212,6 +224,7 @@ public sealed class AudioEngine : IDisposable
             Running = true;
             _mic.StartRecording();
             _game?.StartRecording();
+            _appGame?.Start();
             _out.Play();
             var mode = _cfg.GameAudio ? "oyun sesi de gecikmeli" : "yalnızca mikrofon";
             _log($"Ses çalışıyor. Gecikme: {_cfg.DelayMs} ms ({mode}).");
@@ -364,11 +377,45 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    private void StartDeviceLoopback(MMDevice gameDev)
+    {
+        _game = new WasapiLoopbackCapture(gameDev);
+        _gameResampler = MakeResampler(_game.WaveFormat, 2);
+        _game.DataAvailable += OnGameData;
+        _game.RecordingStopped += OnDeviceStopped;
+    }
+
+    /// <summary>Uygulama sesi yakalama bu bilgisayarda çalışmadı: cihazın tamamına dön (yayın durmaz).</summary>
+    private void FallBackToDeviceLoopback(string deviceId, string why)
+    {
+        var app = _appGame;
+        _appGame = null;
+        app?.Dispose();
+        if (!Running) return;
+        try
+        {
+            using var en = new MMDeviceEnumerator();
+            StartDeviceLoopback(en.GetDevice(deviceId));
+            _game!.StartRecording();
+            _log($"UYARI: Uygulama hariç tutma çalışmadı ({why}); oyun sesi cihazının tamamı yayına gidiyor (Spotify dahil).");
+        }
+        catch (Exception e)
+        {
+            _log($"HATA: Oyun sesi yakalanamadı ({e.Message}). Durdur → Başlat yapın.");
+        }
+    }
+
     private void OnGameData(object? sender, WaveInEventArgs e)
     {
-        if (!Running || e.BytesRecorded == 0) return;
-        var st = Decode(_game!.WaveFormat, e.Buffer, e.BytesRecorded, 2);
+        if (!Running || e.BytesRecorded == 0 || sender is not WasapiLoopbackCapture cap) return;
+        var st = Decode(cap.WaveFormat, e.Buffer, e.BytesRecorded, 2);
         if (_gameResampler is not null) st = _gameResampler.Process(st);
+        PushGame(st);
+    }
+
+    /// <summary>Gecikme kuyruğuna ve (açıksa) hoparlör tanıyıcısına oyun sesi (iç içe stereo, programın hızında).</summary>
+    private void PushGame(float[] st)
+    {
         _gameFifo.Push(st);
         if (_gameSpotter is { } sp)
         {
@@ -457,6 +504,8 @@ public sealed class AudioEngine : IDisposable
         Running = false;
         try { _mic?.StopRecording(); } catch { }
         try { _game?.StopRecording(); } catch { }
+        try { _appGame?.Dispose(); } catch { }
+        _appGame = null;
         try { _out?.Stop(); } catch { }
         _mic?.Dispose(); _mic = null;
         _game?.Dispose(); _game = null;
