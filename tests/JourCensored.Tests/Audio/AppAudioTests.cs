@@ -48,6 +48,24 @@ public class AppAudioPlanTests
     }
 
     [Fact]
+    public void Select_IgnoresReusedParentPid()
+    {
+        // Oyunu başlatan işlem kapandı, pid'ini (20) sonradan Spotify aldı: oyun Spotify'ın çocuğu değil.
+        var procs = new Dictionary<int, (int Parent, string Name)> { [20] = (1, "Spotify.exe"), [50] = (20, "Game.exe") };
+        var created = new Dictionary<int, long> { [20] = 200, [50] = 100 };
+        Assert.Equal(new[] { 50 }, AppAudioPlan.Select(new[] { 50 }, procs, new[] { "spotify" }, 99, created: created));
+        Assert.Empty(AppAudioPlan.Select(new[] { 50 }, procs, new[] { "spotify" }, 99)); // zaman yoksa eski davranış
+    }
+
+    [Fact]
+    public void Select_AlwaysSkipsStreamingApps()
+    {
+        // Yayın programının izleme çıkışı yayının kendisini taşır: yakalanırsa yankı.
+        var procs = new Dictionary<int, (int Parent, string Name)> { [60] = (1, "TikTok LIVE Studio.exe"), [61] = (1, "obs64.exe"), [10] = (1, "Game.exe") };
+        Assert.Equal(new[] { 10 }, AppAudioPlan.Select(new[] { 60, 61, 10 }, procs, Array.Empty<string>(), 99));
+    }
+
+    [Fact]
     public void Select_UnknownProcessStillIncluded()
     {
         var pick = AppAudioPlan.Select(new[] { 555 }, Procs, new[] { "spotify" }, selfPid: 99);
@@ -91,6 +109,16 @@ public class StreamMixerTests
         var m = new StreamMixer(maxBufferedFrames: 2);
         m.Push(1, new float[] { 1, 1, 2, 2, 3, 3 }); // 3 kare, sınır 2: en eski atılır (gecikme birikmesin)
         Assert.Equal(new float[] { 2, 2, 3, 3 }, m.Mix(2));
+    }
+
+    [Fact]
+    public void Mix_TrimsOneFrameWhenStreamDriftsAhead()
+    {
+        // Pay 10, yarısı 5: 1 karelik karıştırmada 7 kare bekliyor → tek kare atılır, blok değil.
+        var m = new StreamMixer(maxBufferedFrames: 10);
+        m.Push(1, Enumerable.Range(1, 7).SelectMany(i => new float[] { i, i }).ToArray());
+        Assert.Equal(new float[] { 2, 2 }, m.Mix(1));
+        Assert.Equal(5, m.MaxBuffered);
     }
 
     [Fact]

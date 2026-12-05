@@ -48,6 +48,7 @@ public sealed class StreamMixer
             foreach (var (id, q) in _streams)
             {
                 var dst = chatIds.Contains(id) ? chat : outp;
+                Trim(q, frames);
                 int n = Math.Min(frames, q.Count);
                 for (int i = 0; i < n; i++)
                 {
@@ -60,6 +61,16 @@ public sealed class StreamMixer
         return outp;
     }
 
+    /// <summary>
+    /// Uygulamanın ses saati karıştırma saatinden biraz hızlıysa kuyruk yavaşça dolar; tavana
+    /// çarpınca blok halinde atılırsa tık duyulur. Payın yarısını aşınca her karıştırmada tek kare
+    /// atılır (duyulmaz) ve kuyruk tavana varmadan dengelenir.
+    /// </summary>
+    private void Trim(Queue<(float L, float R)> q, int frames)
+    {
+        if (q.Count > frames + _max / 2) q.Dequeue();
+    }
+
     public float[] Mix(int frames)
     {
         var outp = new float[frames * 2];
@@ -67,6 +78,7 @@ public sealed class StreamMixer
         {
             foreach (var q in _streams.Values)
             {
+                Trim(q, frames);
                 int n = Math.Min(frames, q.Count);
                 for (int i = 0; i < n; i++)
                 {

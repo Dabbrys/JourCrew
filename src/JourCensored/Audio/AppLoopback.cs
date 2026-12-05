@@ -90,7 +90,7 @@ internal sealed class AppLoopback : IDisposable
             Check(ActivateAudioInterfaceAsync(VirtualDevice, ref iid, pv, handler, out var op), "ActivateAudioInterfaceAsync");
             try
             {
-                if (!handler.Done.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("uygulama sesi yakalama yanıt vermedi");
+                if (!handler.Done.Wait(TimeSpan.FromSeconds(2))) throw new TimeoutException("uygulama sesi yakalama yanıt vermedi");
                 Check(op.GetActivateResult(out int hr, out object? iface), "GetActivateResult");
                 Check(hr, "etkinleştirme");
                 return (IAudioClient)(iface ?? throw new InvalidOperationException("ses istemcisi gelmedi"));

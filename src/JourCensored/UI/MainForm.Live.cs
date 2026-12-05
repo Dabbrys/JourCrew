@@ -1,3 +1,4 @@
+using JourCensored.Audio;
 using JourCensored.UI.Controls;
 
 namespace JourCensored.UI;
@@ -25,6 +26,8 @@ public sealed partial class MainForm
     {
         bool onBackup = _audio?.OnBackup == true;
         if (_evrenBtn.Visible != onBackup) _evrenBtn.Visible = onBackup;
+        bool appCapture = _audio?.AppCaptureActive == true;
+        if (appCapture != _lastAppCapture) { _lastAppCapture = appCapture; UpdateDashboard(); } // ör. cihazın tamamına dönüldü
         List<(string, Color)>? lines = null;
         while (_logQ.TryDequeue(out var msg))
         {
@@ -172,6 +175,18 @@ public sealed partial class MainForm
         items.Add(_wordCount > 0
             ? new(true, "Yasaklı kelimeler", $"{_wordCount} kayıt", PWords)
             : new(false, "Yasaklı kelime listesi boş", "Hazır Türkçe listeyi ekleyin", PWords));
+
+        // Yayına gitmeyen uygulama seçildiyse gerçekten uygulanıyor mu (Windows 10 / yakalama çalışmadı).
+        if (_gameOn.Checked && _excludedNames.Count > 0)
+        {
+            string names = string.Join(", ", _excludedNames);
+            if (!AppLoopback.Supported)
+                items.Add(new(false, "Uygulama seçimi çalışmıyor", $"Windows 11 gerekir; {names} de yayına gidiyor", PAudio));
+            else if (_audio is not null && !_audio.AppCaptureActive)
+                items.Add(new(false, "Uygulama seçimi devre dışı", $"Yakalama açılamadı, cihazın tamamı yayında ({names} dahil); Kayıt'a bakın", PAudio));
+            else if (_audio is not null)
+                items.Add(new(true, "Uygulama seçimi etkin", $"Yayına gitmeyen: {names}", PAudio));
+        }
 
         bool screen = src.StartsWith("monitor:", StringComparison.Ordinal) || src.StartsWith("game:", StringComparison.Ordinal);
         bool hidden = _video?.WindowHidden ?? _cfg.VideoWindowHidden;

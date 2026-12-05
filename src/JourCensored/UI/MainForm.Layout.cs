@@ -1,3 +1,4 @@
+using JourCensored.Audio;
 using System.Diagnostics;
 using JourCensored.Video;
 using JourCensored.UI.Controls;
@@ -204,8 +205,12 @@ public sealed partial class MainForm
         Row(ses, "Yayına giden uygulamalar", Flow(_apps, _appsRefresh),
             Hint("İşaretli olanların sesi yayına gider. İşareti kaldırılan (ör. Spotify) kulaklıkta duyulur, yayına ve hoparlör sansürüne gitmez.\n" +
                  "Listede o an oyun sesi cihazında ses çalan uygulamalar görünür; yoksa uygulamayı açıp Yenile'ye basın.\n" +
-                 "Windows 11 gerekir. Yayın sürerken değiştirilirse hemen uygulanır."));
-        _gameOn.CheckedChanged += (_, _) => _apps.Enabled = _appsRefresh.Enabled = _gameOn.Checked;
+                 (AppLoopback.Supported ? "Windows 11 gerekir. Yayın sürerken değiştirilirse hemen uygulanır."
+                                        : "BU WINDOWS'TA ÇALIŞMAZ (Windows 11 gerekir): bütün uygulamaların sesi yayına gider. " +
+                                          "Spotify'ı çıkarmak için Windows ses ayarlarında onu başka bir çıkışa yönlendirin.")));
+        // Windows 10'da uygulama seçimi çalışmaz: liste işe yarıyormuş gibi görünmesin.
+        _gameOn.CheckedChanged += (_, _) => _apps.Enabled = _appsRefresh.Enabled = _gameOn.Checked && AppLoopback.Supported;
+        if (!AppLoopback.Supported) _apps.Enabled = _appsRefresh.Enabled = false;
         _appsRefresh.Click += (_, _) => RefreshApps();
         _game.SelectedIndexChanged += (_, _) => RefreshApps();
         _apps.ItemCheck += (_, e) =>

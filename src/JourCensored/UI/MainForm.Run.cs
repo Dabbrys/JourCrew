@@ -25,24 +25,26 @@ public sealed partial class MainForm
 
     private void StartAll() => StartAll(quiet: false);
 
+    /// <summary>Seçili ayarlarla başlatılamıyorsa nedeni (model yok, anahtar yok); yoksa null.</summary>
+    private (string Title, string Message, string Page)? StartBlocker()
+    {
+        if (SelectedEngine == "whisper" && !WhisperModels.IsDownloaded(_base, SelectedWhisperModel))
+            return ("Model yok", "Önce Sansür sayfasından Whisper modelini indirin.", PCensor);
+        if (SelectedEngine == "evren" && !HasEvrenKey)
+            return ("Anahtar yok", "EVREN için Sansür sayfasına API anahtarını girin.", PCensor);
+        if (SelectedEngine == "vosk" && !ModelReady)
+            return ("Model yok", "Önce Ayarlar sayfasından Vosk konuşma modelini indirin.", PSettings);
+        return null;
+    }
+
     private void StartAll(bool quiet)
     {
         if (_audio is not null || _video is not null || _starting) return;
         // Güncelleme inerken (program birazdan kapanacak) veya sihirbaz açıkken başlatma.
         if (_updating || _wizardOpen) return;
-        if (SelectedEngine == "whisper" && !WhisperModels.IsDownloaded(_base, SelectedWhisperModel))
+        if (StartBlocker() is { } b)
         {
-            Warn("Model yok", "Önce Sansür sayfasından Whisper modelini indirin.", quiet, PCensor);
-            return;
-        }
-        if (SelectedEngine == "evren" && !HasEvrenKey)
-        {
-            Warn("Anahtar yok", "EVREN için Sansür sayfasına API anahtarını girin.", quiet, PCensor);
-            return;
-        }
-        if (SelectedEngine == "vosk" && !ModelReady)
-        {
-            Warn("Model yok", "Önce Ayarlar sayfasından Vosk konuşma modelini indirin.", quiet, PSettings);
+            Warn(b.Title, b.Message, quiet, b.Page);
             return;
         }
         if (!SaveSettings(showStatus: false, quiet)) return;
