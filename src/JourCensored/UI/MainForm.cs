@@ -101,6 +101,7 @@ public sealed partial class MainForm : Form
     private string? _asrName; // çalışan tanıma motoru (kayıttan); null: başlamadı
     private DateTime? _lastBeepAt;
     private bool _hasCable = true;
+    private bool _lastAppCapture;
     private int _wordCount, _lastBeeps;
 
     // Ses

@@ -192,13 +192,15 @@ public sealed class EvrenSpotter : ISpotter
             _lastTranscript = joined;
         }
         var texts = words.Select(w => w.Text).ToList();
+        // Zamanlar sesten tahmin: arka plan sesi varken kelime birkaç yüz ms kayabilir; aralık o kadar genişler.
+        double slack = TextTiming.Uncertainty(text, win, Rate);
         for (int i = 0; i < words.Count; i++)
         {
             int n = list.MatchLength(texts, i);
             if (n == 0) continue;
             var w = n == 1 ? words[i] : new TimedWord(texts[i] + texts[i + 1], words[i].Start, words[i + 1].End);
             i += n - 1;
-            double s = offset + w.Start, e = offset + w.End;
+            double s = offset + w.Start - slack, e = offset + w.End + slack;
             var r = _dedup.Check(s, e);
             if (r.Kind == HitKind.New) _onHit(w.Text, s, e);
             else if (r.Kind == HitKind.Grew) Extended?.Invoke(r.Start, r.End);

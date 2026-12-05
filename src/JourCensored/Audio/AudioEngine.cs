@@ -48,6 +48,9 @@ public sealed class AudioEngine : IDisposable
     private readonly MuteGate _holdMute = new();
     private long _holdBeepStart = -1;
     private readonly SafetyWatchdog _watchdog = new();
+    // Hoparlör tanıyıcısı geride kalınca sansürlenen hoparlör sesi (ya da yalnız Discord) geçici olarak kısılır.
+    private readonly SafetyWatchdog _gameWatchdog = new();
+    private readonly MuteGate _gameSafety = new();
 
     public bool Running { get; private set; }
     /// <summary>
@@ -210,9 +213,11 @@ public sealed class AudioEngine : IDisposable
                 {
                     _chatOnly = discordOnly;
                     _log($"Oyun sesi: {gameDev.FriendlyName} (uygulama uygulama; yayına gitmeyen: {string.Join(", ", excluded)})");
-                    _appGame = new FilteredGameCapture(gameDev.ID, excluded, _rate, _log, splitChat: _chatOnly);
-                    _appGame.DataAvailable += (st, chat) => { if (Running) PushGame(st, chat); };
-                    _appGame.Failed += why => new Thread(() => FallBackToDeviceLoopback(gameDev.ID, why)) { IsBackground = true }.Start();
+                    var app = _appGame = new FilteredGameCapture(gameDev.ID, excluded, _rate, _log, splitChat: _chatOnly);
+                    // Cihazın tamamına dönüldükten sonra eski yakalamanın geç gelen verisi yok sayılır
+                    // (iki iş parçacığı aynı kuyruğa yazmasın).
+                    app.DataAvailable += (st, chat) => { if (Running && ReferenceEquals(_appGame, app)) PushGame(st, chat); };
+                    app.Failed += why => new Thread(() => FallBackToDeviceLoopback(gameDev.ID, why)) { IsBackground = true }.Start();
                 }
                 else
                 {
@@ -352,7 +357,10 @@ public sealed class AudioEngine : IDisposable
             return;
         }
         _mute.Mute(_micFifo.HeadIndex);
-        _log($"HATA: Konuşma tanıma durdu ({msg}). Güvenlik için mikrofon SUSTURULDU; Durdur → Başlat yapın.");
+        // Ölü tanıyıcı yuvada kalmasın: EVREN seçiliyse "EVREN'e dön" görünsün ve çalışsın.
+        if (_micSpot.Clear(failed)) new Thread(failed.Dispose) { IsBackground = true }.Start();
+        _log($"HATA: Konuşma tanıma durdu ({msg}). Güvenlik için mikrofon SUSTURULDU; " +
+             (_cfg.AsrEngine == "evren" ? "internet/kredi düzelince \"EVREN'e dön\" ya da Durdur → Başlat." : "Durdur → Başlat yapın."));
     }
 
     /// <summary>EVREN kullanılamayınca (internet, kredi, anahtar) yayın durmadan yerel Whisper'a geçer.</summary>
@@ -373,7 +381,9 @@ public sealed class AudioEngine : IDisposable
         catch (Exception e)
         {
             _mute.Mute(_micFifo.HeadIndex);
-            _log($"HATA: Yerel Whisper da başlatılamadı ({e.Message}). Güvenlik için mikrofon SUSTURULDU; Durdur → Başlat yapın.");
+            if (_micSpot.Clear(failed)) failed.Dispose(); // "EVREN'e dön" ile kurtarılabilsin
+            _log($"HATA: Yerel Whisper da başlatılamadı ({e.Message}). Güvenlik için mikrofon SUSTURULDU; " +
+                 "internet/kredi düzelince \"EVREN'e dön\" ya da Durdur → Başlat.");
         }
     }
 
@@ -404,6 +414,9 @@ public sealed class AudioEngine : IDisposable
         return !AppLoopback.Supported; // Windows 10: zaten cihazın tamamı gidiyor, yeniden başlatmak bir şey değiştirmez
     }
 
+    /// <summary>Oyun sesi uygulama uygulama mı yakalanıyor (false: cihazın tamamı ya da oyun sesi kapalı).</summary>
+    public bool AppCaptureActive => Running && _appGame is not null;
+
     /// <summary>EVREN seçiliyken mikrofon ya da hoparlör yedek Whisper'da (veya durmuş) mı.</summary>
     public bool OnBackup =>
         Running && _cfg.AsrEngine == "evren" &&
@@ -431,6 +444,8 @@ public sealed class AudioEngine : IDisposable
                     if (!Running) { sp.Dispose(); return; }
                     Retire(AttachMic(sp, clock));
                     if (!Running) { if (_micSpot.Clear(sp)) sp.Dispose(); return; }
+                    _safety.Unmute(CaptureNow); // yedeğe geçişte konan güvenlik susturması (gözcü gerekirse yeniden kapatır)
+                    if (_mute.Muted) _log("Not: Mikrofon hâlâ susturulmuş (panik tuşu); açmak için Sustur düğmesine basın.");
                 }
                 if (game) StartGameSpotter("evren");
                 _log("EVREN'e dönüldü.");
@@ -518,7 +533,7 @@ public sealed class AudioEngine : IDisposable
 
     private void OnGameData(object? sender, WaveInEventArgs e)
     {
-        if (!Running || e.BytesRecorded == 0 || sender is not WasapiLoopbackCapture cap) return;
+        if (!Running || e.BytesRecorded == 0 || sender is not WasapiLoopbackCapture cap || !ReferenceEquals(cap, _game)) return;
         var st = Decode(cap.WaveFormat, e.Buffer, e.BytesRecorded, 2);
         if (_gameResampler is not null) st = _gameResampler.Process(st);
         PushGame(st);
@@ -539,6 +554,29 @@ public sealed class AudioEngine : IDisposable
             for (int i = 0; i < frames; i++) _gameMono[i] = 0.5f * (src[2 * i] + src[2 * i + 1]);
             // Tanıyıcı yokken de sayılır: sonradan takılan yedeğin zamanı kuyrukla aynı kalsın.
             _gameSpot.Feed(_gameDecimator.Process(_gameMono), static (sp, x) => sp.Feed(x));
+            WatchGameBacklog();
+        }
+    }
+
+    /// <summary>
+    /// Hoparlör tanıyıcısı gecikmeye yetişemiyorsa küfür sansürsüz çıkar: mikrofondaki gibi
+    /// sansürlenen hoparlör sesini (ya da "Yalnız Discord"da yalnız Discord'u) geçici olarak kıs.
+    /// </summary>
+    private void WatchGameBacklog()
+    {
+        double backlog = _gameSpot.Current?.BacklogSeconds ?? 0;
+        var fifo = _chatOnly ? _chatFifo : _gameFifo;
+        switch (_gameWatchdog.Update(backlog, _cfg.DelayMs / 1000.0))
+        {
+            case WatchdogAction.Mute:
+                _gameSafety.Mute(fifo.HeadIndex);
+                _log($"UYARI: Hoparlör sansürü {backlog:0.0} sn geride kaldı; küfür zamanında yakalanamayacağı için " +
+                     (_chatOnly ? "Discord sesi" : "hoparlör sesi") + " geçici olarak KISILDI. Sık oluyorsa gecikmeyi artırın.");
+                break;
+            case WatchdogAction.Unmute:
+                _gameSafety.Unmute(fifo.HeadIndex + fifo.Size);
+                _log("Hoparlör sansürü yetişti; hoparlör sesi yeniden açıldı.");
+                break;
         }
     }
 
@@ -570,16 +608,23 @@ public sealed class AudioEngine : IDisposable
         {
             var game = _fillGame.AsSpan(0, frames * 2);
             int realGame = _gameFifo.Pop(game, out long gameStart);
-            if (_chatOnly)
+            bool chatOnly = _chatOnly;
+            if (!chatOnly)
             {
-                // Bip yalnız Discord'a; oyun sesi kesilmeden altta sürer.
+                _gameCensor.ApplyStereo(game, gameStart, realGame);
+                _gameSafety.ApplyStereo(game, gameStart, realGame);
+            }
+            // "Yalnız Discord": bip yalnız Discord'a; oyun sesi kesilmeden altta sürer. Bütün hoparlör
+            // sesine dönüldüyse kuyrukta kalan Discord sesi de sonuna kadar çalınır (kaybolmasın).
+            if (chatOnly || _chatFifo.Size > 0)
+            {
                 if (_fillChat.Length < frames * 2) _fillChat = new float[frames * 2];
                 var chat = _fillChat.AsSpan(0, frames * 2);
                 int realChat = _chatFifo.Pop(chat, out long chatStart);
                 _gameCensor.ApplyStereo(chat, chatStart, realChat);
+                _gameSafety.ApplyStereo(chat, chatStart, realChat);
                 for (int i = 0; i < frames * 2; i++) game[i] += chat[i];
             }
-            else _gameCensor.ApplyStereo(game, gameStart, realGame);
             for (int i = 0; i < frames; i++)
             {
                 float m = mic[i] * mg;

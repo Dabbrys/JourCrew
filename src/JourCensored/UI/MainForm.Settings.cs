@@ -256,6 +256,15 @@ public sealed partial class MainForm
         var why = LiveSettings.RestartReasons(run, _cfg).Concat(_pendingRestart).ToList(); // ayar bu arada geri alınmış olabilir
         _pendingRestart.Clear();
         if (why.Count == 0) return;
+        // Yeni ayarlarla başlatılamayacaksa (model inmemiş, anahtar yok…) çalışan yayını durdurma.
+        string? blocked = StartBlocker()?.Message ??
+                          (_updating || _wizardOpen ? "güncelleme ya da kurulum sihirbazı sürüyor" : null) ??
+                          (string.IsNullOrEmpty(_cfg.CaptureTarget) ? "görüntü kaynağı seçili değil" : null);
+        if (blocked is not null)
+        {
+            Log($"UYARI: Ayar değişikliği ({string.Join(", ", why)}) uygulanamadı: {blocked} Yayın eski ayarlarla sürüyor.");
+            return;
+        }
         Log($"Ayar değişti ({string.Join(", ", why)}); yayın yeniden başlatılıyor, birkaç saniye sessiz kalır…");
         StopAll();
         StartAll(quiet: true);
