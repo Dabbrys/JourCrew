@@ -51,6 +51,8 @@ public sealed partial class MainForm
 
     private bool _appsFilling;
 
+    private string ExcludedText() => string.Join(", ", _excludedNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+
     private static string Title(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 
     /// <summary>
@@ -97,7 +99,7 @@ public sealed partial class MainForm
         c.KeepComposition = _keepComp.Checked;
         c.CensorMode = _censorMode.SelectedIndex switch { 1 => "silence", 2 => "sound", _ => "beep" };
         c.CensorSound = _soundPath.Text.Trim();
-        c.ExcludeApps = string.Join(", ", _excludedNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+        c.ExcludeApps = ExcludedText();
         c.BeepHz = (double)_beepHz.Value;
         c.BeepVolume = _beepVol.Value / 100.0;
         c.PadMs = (double)_pad.Value;

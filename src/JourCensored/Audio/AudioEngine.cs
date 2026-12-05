@@ -377,6 +377,18 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Yayına gitmeyen uygulamaları yayın sürerken değiştirir (1 sn içinde uygulanır). Yayın uygulama
+    /// uygulama yakalamadan başladıysa (liste boştu ya da Windows 10) Durdur → Başlat gerekir.
+    /// </summary>
+    public void SetExcludedApps(string names)
+    {
+        _cfg.ExcludeApps = names;
+        if (!Running || !_cfg.GameAudio) return;
+        if (_appGame is { } app) app.SetExcluded(AppAudioPlan.ParseNames(names));
+        else if (AppLoopback.Supported) _log("Not: Uygulama listesi değişikliği Durdur → Başlat'tan sonra geçerli olur.");
+    }
+
     /// <summary>EVREN seçiliyken mikrofon ya da hoparlör yedek Whisper'da (veya durmuş) mı.</summary>
     public bool OnBackup =>
         Running && _cfg.AsrEngine == "evren" &&

@@ -204,7 +204,7 @@ public sealed partial class MainForm
         Row(ses, "Yayına giden uygulamalar", Flow(_apps, _appsRefresh),
             Hint("İşaretli olanların sesi yayına gider. İşareti kaldırılan (ör. Spotify) kulaklıkta duyulur, yayına ve hoparlör sansürüne gitmez.\n" +
                  "Listede o an oyun sesi cihazında ses çalan uygulamalar görünür; yoksa uygulamayı açıp Yenile'ye basın.\n" +
-                 "Windows 11 gerekir. Bir sonraki Başlat'ta etkinleşir."));
+                 "Windows 11 gerekir. Yayın sürerken değiştirilirse 1 sn içinde uygulanır."));
         _gameOn.CheckedChanged += (_, _) => _apps.Enabled = _appsRefresh.Enabled = _gameOn.Checked;
         _appsRefresh.Click += (_, _) => RefreshApps();
         _game.SelectedIndexChanged += (_, _) => RefreshApps();
@@ -213,6 +213,7 @@ public sealed partial class MainForm
             if (_appsFilling) return;
             var name = (string)_apps.Items[e.Index];
             if (e.NewValue == CheckState.Checked) _excludedNames.Remove(name); else _excludedNames.Add(name);
+            _audio?.SetExcludedApps(ExcludedText());
         };
         Row(ses, "Mikrofon seviyesi", _micVol, Pct(_micVol));
         Row(ses, "Oyun sesi seviyesi", _gameVol, Pct(_gameVol));
