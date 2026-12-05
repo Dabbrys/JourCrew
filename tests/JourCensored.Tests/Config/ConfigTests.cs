@@ -185,6 +185,7 @@ public class ConfigTests
         Assert.Equal("", c.HotkeyStartStop);
         Assert.Equal("", c.HotkeyTestBeep);
         Assert.Equal("", c.HotkeyToggleWindow);
+        Assert.Equal("", c.HotkeyReturnEvren);
         Assert.False(c.VideoWindowHidden);
     }
 }

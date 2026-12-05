@@ -18,7 +18,8 @@ public sealed class EvrenSpotter : ISpotter
     public const string Model = "qwen3-asr-1.7b";
     public const double WindowSec = 2.5, StepSec = 1.0;
     private const int Rate = ISpotter.Rate;
-    private const int MaxFailures = 3;
+    private const int MaxFailures = 4; // her parça bir kez yeniden denendiği için bir fazla
+    private const double RetryBudgetSec = 1.5; // bundan uzun süren hatada yeniden deneme yok (gecikmeye yetişmez)
 
     private readonly HttpClient _http;
     private readonly SlidingWindow _window = new(Rate, WindowSec);
@@ -35,6 +36,7 @@ public sealed class EvrenSpotter : ISpotter
     private long _procStartTicks;
     private string _lastTranscript = "";
     private int _failures;
+    private int _retryAfterMs; // 429 (çok fazla istek) sonrası kısa bekleme
     private double _audioSec, _lastReportAudioSec;
     private long _lastCostLog = Stopwatch.GetTimestamp();
     private string? _creditsLeft;
@@ -71,7 +73,8 @@ public sealed class EvrenSpotter : ISpotter
         _words = WordList.FromFiles(wordsFile, allowFile);
         _http = new HttpClient { BaseAddress = new Uri(BaseUrl), Timeout = TimeSpan.FromSeconds(5) };
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-        _pricePerMinute = CheckModel();
+        try { _pricePerMinute = CheckModel(); }
+        catch { _http.Dispose(); throw; }
         _thread = new Thread(Run) { IsBackground = true, Name = "evren" };
         _thread.Start();
     }
@@ -101,6 +104,16 @@ public sealed class EvrenSpotter : ISpotter
 
     private void Run()
     {
+        try { Loop(); }
+        catch (Exception e)
+        {
+            // Bu iş parçacığındaki yakalanmamış hata programı kapatırdı: tanıyıcıyı durdur, program açık kalsın.
+            if (!_stop) Fail($"EVREN tanıyıcı hatası ({e.Message})");
+        }
+    }
+
+    private void Loop()
+    {
         long stepSamples = (long)(Rate * StepSec);
         var reload = Stopwatch.StartNew();
         while (!_stop)
@@ -118,10 +131,20 @@ public sealed class EvrenSpotter : ISpotter
             var sw = Stopwatch.StartNew();
             Interlocked.Exchange(ref _procStartTicks, Stopwatch.GetTimestamp());
             string? text;
-            try { text = Transcribe(win); }
+            try
+            {
+                text = Transcribe(win);
+                // Geçici hatada parça atlanmasın (mikrofon + hoparlör aynı anda konuşunca küfür kaçıyordu):
+                // aynı parçayı bir kez daha gönder; çok gecikmişse sonraki parça aynı sesi zaten içerir.
+                if (text is null && !_stop && sw.Elapsed.TotalSeconds < RetryBudgetSec)
+                {
+                    if (_retryAfterMs > 0) Thread.Sleep(Math.Min(_retryAfterMs, 400));
+                    if (!_stop) text = Transcribe(win);
+                }
+            }
             finally { Interlocked.Exchange(ref _procStartTicks, 0); }
             if (_stop) break;
-            if (text is null) continue; // geçici hata: sonraki parça aynı sesi de içerir
+            if (text is null) continue;
             ReportSpeed(sw.Elapsed.TotalSeconds);
             Account(win.Length / (double)Rate);
             Spot(text, win, start / (double)Rate);
@@ -142,6 +165,7 @@ public sealed class EvrenSpotter : ISpotter
             { new StringContent("tr"), "language" },
             { new StringContent("json"), "response_format" },
         };
+        _retryAfterMs = 0;
         try
         {
             using var r = _http.PostAsync("audio/transcriptions", form).GetAwaiter().GetResult();
@@ -152,13 +176,15 @@ public sealed class EvrenSpotter : ISpotter
             if (r.StatusCode == HttpStatusCode.PaymentRequired ||
                 (!r.IsSuccessStatusCode && (body.Contains("credit", StringComparison.OrdinalIgnoreCase) || body.Contains("kredi", StringComparison.OrdinalIgnoreCase))))
                 return Fail("EVREN kredisi bitti");
+            if ((int)r.StatusCode == 429) _retryAfterMs = 250;
             if (!r.IsSuccessStatusCode) return Transient($"HTTP {(int)r.StatusCode}");
             using var doc = JsonDocument.Parse(body);
             _failures = 0;
             return doc.RootElement.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
         }
-        catch (Exception e) when (!_stop)
+        catch (Exception e)
         {
+            if (_stop) return null; // Durdur/yedeğe geçiş sırasında: sessizce çık
             return Transient(e is TaskCanceledException ? "zaman aşımı" : e.Message);
         }
     }
@@ -172,6 +198,7 @@ public sealed class EvrenSpotter : ISpotter
 
     private string? Fail(string why)
     {
+        if (_stop) return null; // bir kez bildir
         _stop = true;
         Failed?.Invoke(why);
         return null;
@@ -192,13 +219,15 @@ public sealed class EvrenSpotter : ISpotter
             _lastTranscript = joined;
         }
         var texts = words.Select(w => w.Text).ToList();
+        // Zamanlar sesten tahmin: arka plan sesi varken kelime birkaç yüz ms kayabilir; aralık o kadar genişler.
+        double slack = TextTiming.Uncertainty(text, win, Rate);
         for (int i = 0; i < words.Count; i++)
         {
             int n = list.MatchLength(texts, i);
             if (n == 0) continue;
             var w = n == 1 ? words[i] : new TimedWord(texts[i] + texts[i + 1], words[i].Start, words[i + 1].End);
             i += n - 1;
-            double s = offset + w.Start, e = offset + w.End;
+            double s = offset + w.Start - slack, e = offset + w.End + slack;
             var r = _dedup.Check(s, e);
             if (r.Kind == HitKind.New) _onHit(w.Text, s, e);
             else if (r.Kind == HitKind.Grew) Extended?.Invoke(r.Start, r.End);
