@@ -179,7 +179,7 @@ public sealed class AudioEngine : IDisposable
         _log("Konuşma tanıma modeli yükleniyor...");
         if (_cfg.AsrEngine == "whisper" && _cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log); // Whisper yüklenmeden önce
         AttachMic(NewSpotter(_cfg.AsrEngine, game: false, out var micClock), micClock);
-        if (_cfg.GameAudio && _cfg.CensorGameAudio) StartGameSpotter(_cfg.AsrEngine);
+        if (_cfg.GameAudio && _cfg.CensorGameAudio) StartGameSpotter(_cfg.AsrEngine, starting: true);
         try
         {
             var micDev = Devices.FindMic(_cfg.MicDevice);
@@ -274,14 +274,15 @@ public sealed class AudioEngine : IDisposable
     /// Hoparlör sesini de dinleyen ikinci tanıyıcı (mikrofonla aynı motor). Başlamazsa yayın
     /// durmaz; yalnız hoparlör sesi sansürsüz gider ve kayda yazılır.
     /// </summary>
-    private void StartGameSpotter(string engine)
+    /// <param name="starting">Start() içinden: henüz Running=false, Durdur denetimi yapılmaz (hata olursa Start Stop çağırır).</param>
+    private void StartGameSpotter(string engine, bool starting = false)
     {
         try
         {
             var sp = NewSpotter(engine, game: true, out var clock);
             sp.Failed += msg => OnGameSpotterFailed(sp, msg);
             Retire(_gameSpot.Swap(sp, o => clock.Offset = o));
-            if (!Running && _gameSpot.Clear(sp)) { sp.Dispose(); return; } // bu arada Durdur'a basıldı
+            if (!starting && !Running && _gameSpot.Clear(sp)) { sp.Dispose(); return; } // bu arada Durdur'a basıldı
             _log($"Hoparlör sesi de sansürleniyor: {sp.Description}");
         }
         catch (Exception e)
