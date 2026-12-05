@@ -79,7 +79,7 @@ Oyun ekran kartını sonuna kadar kullanıyorsa ya da Whisper fps düşürüyors
 
 ### Spotify'ı yayından çıkarma
 
-**Ses → Yayına giden uygulamalar**: listede oyun sesi cihazında o an ses çalan uygulamalar görünür (yoksa uygulamayı açıp **Yenile**). İşaretli olanların sesi yayına gider; işareti kaldırılanlar (varsayılan: Spotify) kulaklıkta duyulur ama yayına ve hoparlör sansürüne gitmez (telifli müzik yüzünden TikTok yayını susturmasın). Program oyun sesi cihazında ses çalan uygulamaları tek tek yakalar; yeni açılan uygulama 2 sn içinde yayına eklenir, Kayıt'ta `Yayına eklendi: ...` yazar. Windows 11 gerekir; Windows 10'da ya da çalışmazsa oyun sesi cihazının tamamı yayına gider (Kayıt'ta yazar). Bütün işaretler açıkken eski davranış (cihazın tamamı) kullanılır. Windows bildirim sesleri de bu modda yayına gitmez.
+**Ses → Yayına giden uygulamalar**: listede oyun sesi cihazında o an ses çalan uygulamalar görünür (yoksa uygulamayı açıp **Yenile**). İşaretli olanların sesi yayına gider; işareti kaldırılanlar (varsayılan: Spotify) kulaklıkta duyulur ama yayına ve hoparlör sansürüne gitmez (telifli müzik yüzünden TikTok yayını susturmasın). Program oyun sesi cihazında ses çalan uygulamaları tek tek yakalar; yeni açılan uygulama 1 sn içinde yayına eklenir, Kayıt'ta `Yayına eklendi: ...` yazar. Windows 11 gerekir; Windows 10'da ya da çalışmazsa oyun sesi cihazının tamamı yayına gider (Kayıt'ta yazar). Bütün işaretler açıkken eski davranış (cihazın tamamı) kullanılır. Windows bildirim sesleri de bu modda yayına gitmez.
 
 ### Hoparlör sesini sansürleme
 

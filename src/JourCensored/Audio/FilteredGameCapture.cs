@@ -9,19 +9,22 @@ namespace JourCensored.Audio;
 /// Oyun sesi cihazında ses çalan uygulamaları tek tek yakalayıp karıştırır; hariç tutulanlar
 /// (ör. Spotify) alınmaz, yani kulaklıkta duyulur ama yayına gitmez. "Uygulamayı hariç tut" modu
 /// kullanılmaz: o mod bütün cihazları kapsar ve programın CABLE Input'a giden kendi çıkışını da
-/// yakalayıp yankı yapardı. Yeni açılan uygulamalar 2 sn içinde eklenir.
+/// yakalayıp yankı yapardı. Yeni açılan uygulamalar 1 sn içinde eklenir; açılamayan 10 sn'de bir yeniden denenir.
 /// Çıkış: programın örnekleme hızında iç içe stereo float (<see cref="DataAvailable"/>).
 /// </summary>
 internal sealed class FilteredGameCapture : IDisposable
 {
-    private const int PollMs = 10, DiscoverMs = 2000;
+    private const int PollMs = 10, DiscoverMs = 1000, RetryMs = 10_000;
     private readonly string _deviceId;
     private readonly string[] _excluded;
     private readonly int _rate;
     private readonly Action<string> _log;
     private readonly StreamMixer _mixer;
     private readonly Dictionary<int, AppLoopback> _apps = new();
-    private readonly HashSet<int> _failed = new(); // açılamayan işlemler: her turda yeniden denenmesin
+    // Açılamayan işlemler → son deneme zamanı: her turda değil, 10 sn'de bir yeniden denenir
+    // (uygulama açılırken bir kez başarısız olan, bütün yayın boyunca dışarıda kalmasın).
+    private readonly Dictionary<int, long> _failed = new();
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly bool _splitChat;
     private HashSet<int> _chatIds = new();
     private readonly Thread _thread;
@@ -65,7 +68,11 @@ internal sealed class FilteredGameCapture : IDisposable
                 foreach (var app in _apps.Values.ToList())
                 {
                     try { app.Read((_, st) => _mixer.Push(app.ProcessId, st)); }
-                    catch { Close(app.ProcessId); } // uygulama kapandı: bir sonraki taramada gerekirse yeniden açılır
+                    catch
+                    {
+                        Close(app.ProcessId); // uygulama kapandı ya da ses aygıtı değişti: bir sonraki taramada (1 sn) yeniden açılır
+                        lastDiscover = Math.Min(lastDiscover, clock.ElapsedMilliseconds - DiscoverMs + 200);
+                    }
                 }
                 // Saate göre sabit tempoda karıştır: susan uygulama boşluk değil sessizlik verir.
                 long due = (long)(clock.Elapsed.TotalSeconds * _rate) - emitted;
@@ -124,10 +131,13 @@ internal sealed class FilteredGameCapture : IDisposable
         var added = new List<int>();
         foreach (int pid in pids)
         {
-            if (_apps.ContainsKey(pid) || _failed.Contains(pid)) continue;
+            if (_apps.ContainsKey(pid)) continue;
+            bool retry = _failed.TryGetValue(pid, out long at);
+            if (retry && _clock.ElapsedMilliseconds - at < RetryMs) continue;
             try
             {
                 _apps[pid] = AppLoopback.Start(pid, _rate);
+                _failed.Remove(pid);
                 opened++;
                 added.Add(pid);
             }
@@ -135,8 +145,8 @@ internal sealed class FilteredGameCapture : IDisposable
             {
                 errors++;
                 lastError = e.Message;
-                _failed.Add(pid);
-                _log($"UYARI: {Name(procs, pid)} uygulamasının sesi yayına alınamadı ({e.Message}).");
+                _failed[pid] = _clock.ElapsedMilliseconds;
+                if (!retry) _log($"UYARI: {Name(procs, pid)} uygulamasının sesi yayına alınamadı ({e.Message}); 10 sn'de bir yeniden denenecek.");
             }
         }
         if (_firstDiscovery)
