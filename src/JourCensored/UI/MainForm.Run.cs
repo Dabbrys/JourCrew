@@ -68,6 +68,7 @@ public sealed partial class MainForm
         _lastBeepAt = null;
         if (!quiet) ShowPage(PHome);
         var cfg = _cfg.Clone();
+        _runCfg = cfg; // ses ve görüntü bu nesneyi paylaşır; canlı değişiklikler buna yazılır
 
         Task.Run(() =>
         {
