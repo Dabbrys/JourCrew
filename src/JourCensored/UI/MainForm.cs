@@ -120,7 +120,10 @@ public sealed partial class MainForm : Form
     // Sansür
     private readonly ComboBox _censorMode = Combo();
     private readonly TextBox _soundPath = new() { Width = 300 };
-    private readonly TextBox _excludeApps = new() { Width = 300, PlaceholderText = "ör. Spotify, chrome" };
+    private readonly CheckedListBox _apps = new() { Width = 300, Height = 120, CheckOnClick = true, IntegralHeight = false };
+    private readonly Button _appsRefresh = new() { Text = "Yenile", AutoSize = true };
+    // Listede şu an görünmese de (uygulama kapalı) hariç tutulmaya devam edenler.
+    private readonly HashSet<string> _excludedNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly NumericUpDown _beepHz = Num(100, 8000, 100);
     private readonly TrackBar _beepVol = Track(100);
     private readonly NumericUpDown _pad = Num(0, 500, 20);
@@ -128,6 +131,7 @@ public sealed partial class MainForm : Form
     private readonly ComboBox _engine = Combo();
     private readonly TextBox _evrenKey = new() { Width = 420, UseSystemPasswordChar = true, PlaceholderText = "EVREN panelindeki API anahtarını yapıştırın" };
     private readonly CheckBox _censorGame = new() { Text = "Hoparlör sesini de sansürle (oyun, Discord, müzik)", AutoSize = true };
+    private readonly ComboBox _censorScope = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly CheckBox _logTranscript = new() { Text = "Duyulan konuşmayı Kayıt'a yaz (sorun giderme: kelime neden yakalanmadı?)", AutoSize = true };
     private readonly ComboBox _wModel = Combo();
     private readonly CheckBox _wGpu = new() { Text = "Ekran kartını kullan (NVIDIA, AMD, Intel; Vulkan)", AutoSize = true };

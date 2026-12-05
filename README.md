@@ -79,11 +79,11 @@ Oyun ekran kartını sonuna kadar kullanıyorsa ya da Whisper fps düşürüyors
 
 ### Spotify'ı yayından çıkarma
 
-**Ses → Yayına gitmeyen uygulamalar** (varsayılan: `Spotify`): yazılan uygulamaların sesi kulaklıkta duyulur ama yayına ve hoparlör sansürüne gitmez (telifli müzik yüzünden TikTok yayını susturmasın). Virgülle birden çok uygulama yazılabilir (ör. `Spotify, chrome`). Program oyun sesi cihazında ses çalan uygulamaları tek tek yakalar; yeni açılan uygulama 2 sn içinde yayına eklenir, Kayıt'ta `Yayına eklendi: ...` yazar. Windows 11 gerekir; Windows 10'da ya da çalışmazsa oyun sesi cihazının tamamı yayına gider (Kayıt'ta yazar). Kutuyu boşaltmak eski davranışa döner. Windows bildirim sesleri de bu modda yayına gitmez.
+**Ses → Yayına giden uygulamalar**: listede oyun sesi cihazında o an ses çalan uygulamalar görünür (yoksa uygulamayı açıp **Yenile**). İşaretli olanların sesi yayına gider; işareti kaldırılanlar (varsayılan: Spotify) kulaklıkta duyulur ama yayına ve hoparlör sansürüne gitmez (telifli müzik yüzünden TikTok yayını susturmasın). Program oyun sesi cihazında ses çalan uygulamaları tek tek yakalar; yeni açılan uygulama 2 sn içinde yayına eklenir, Kayıt'ta `Yayına eklendi: ...` yazar. Windows 11 gerekir; Windows 10'da ya da çalışmazsa oyun sesi cihazının tamamı yayına gider (Kayıt'ta yazar). Bütün işaretler açıkken eski davranış (cihazın tamamı) kullanılır. Windows bildirim sesleri de bu modda yayına gitmez.
 
 ### Hoparlör sesini sansürleme
 
-**Sansür → Hoparlör sesini de sansürle** açılınca hoparlörden gelen konuşmalar (Discord'daki arkadaşlar, oyun diyalogları, şarkı sözleri) da tanınır ve yayında bip'lenir; siz normal duyarsınız. **Ses → Oyun sesi** açık olmalı. Mikrofonla aynı motorla ikinci bir tanıyıcı çalışır: Whisper'da ekran kartı yükü, EVREN'de kredi yaklaşık iki katına çıkar. Müzik ve efektlerin arasında isabet düşer, yanlış bip olabilir. Kayıt'ta bu tanıyıcının satırları `[Hoparlör]`, bip'leri `[BİP] (hoparlör)` diye görünür.
+**Sansür → Hoparlör sesini de sansürle** açılınca hoparlörden gelen konuşmalar (Discord'daki arkadaşlar, oyun diyalogları, şarkı sözleri) da tanınır ve yayında bip'lenir; siz normal duyarsınız. **Ses → Oyun sesi** açık olmalı. Mikrofonla aynı motorla ikinci bir tanıyıcı çalışır: Whisper'da ekran kartı yükü, EVREN'de kredi yaklaşık iki katına çıkar. Müzik ve efektlerin arasında isabet düşer, yanlış bip olabilir. **Hoparlör sansürü kapsamı → Yalnız Discord** seçilirse tanıyıcı yalnız Discord'u dinler ve bip yalnız Discord sesine uygulanır: oyun sesi kesilmez, müzik/efektte yanlış bip olmaz, yük ve kredi düşer (Windows 11). Kayıt'ta bu tanıyıcının satırları `[Hoparlör]`, bip'leri `[BİP] (hoparlör)` diye görünür.
 
 ### Vosk (eski, hafif motor)
 

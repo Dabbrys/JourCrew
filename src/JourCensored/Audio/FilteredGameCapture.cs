@@ -22,16 +22,21 @@ internal sealed class FilteredGameCapture : IDisposable
     private readonly StreamMixer _mixer;
     private readonly Dictionary<int, AppLoopback> _apps = new();
     private readonly HashSet<int> _failed = new(); // açılamayan işlemler: her turda yeniden denenmesin
+    private readonly bool _splitChat;
+    private HashSet<int> _chatIds = new();
     private readonly Thread _thread;
     private volatile bool _stop;
     private bool _firstDiscovery = true;
 
-    public event Action<float[]>? DataAvailable;
+    /// <summary>(diğer uygulamalar, sohbet) — sohbet yalnız ayrı istenince dolu, yoksa null.</summary>
+    public event Action<float[], float[]?>? DataAvailable;
     /// <summary>Uygulama sesi yakalama hiç çalışmadı: çağıran eski yönteme (cihazın tamamı) dönmeli.</summary>
     public event Action<string>? Failed;
 
-    public FilteredGameCapture(string deviceId, string[] excluded, int rate, Action<string> log)
+    /// <param name="splitChat">Discord'u ayrı akış olarak ver (yalnız onu sansürlemek için).</param>
+    public FilteredGameCapture(string deviceId, string[] excluded, int rate, Action<string> log, bool splitChat = false)
     {
+        _splitChat = splitChat;
         _deviceId = deviceId;
         _excluded = excluded;
         _rate = rate;
@@ -68,7 +73,8 @@ internal sealed class FilteredGameCapture : IDisposable
                 {
                     int n = (int)Math.Min(due, _rate / 5);
                     emitted += due; // 200 ms'den uzun takılmada aradaki atlanır (gecikme birikmesin)
-                    DataAvailable?.Invoke(_mixer.Mix(n));
+                    if (_splitChat) DataAvailable?.Invoke(_mixer.Mix(n, _chatIds, out var chat), chat);
+                    else DataAvailable?.Invoke(_mixer.Mix(n), null);
                 }
                 sleeper.Sleep(PollMs);
             }
@@ -112,6 +118,7 @@ internal sealed class FilteredGameCapture : IDisposable
         }
 
         foreach (var id in _apps.Keys.Where(id => !pids.Contains(id)).ToList()) Close(id);
+        _chatIds = pids.Where(p => IsChatTree(procs, p)).ToHashSet();
         int opened = 0, errors = 0;
         string? lastError = null;
         var added = new List<int>();
@@ -149,6 +156,18 @@ internal sealed class FilteredGameCapture : IDisposable
             _log($"Yayına eklendi: {string.Join(", ", added.Select(p => Name(procs, p)))}.");
         }
         return true;
+    }
+
+    /// <summary>İşlem ya da atalarından biri Discord mu.</summary>
+    private static bool IsChatTree(IReadOnlyDictionary<int, (int Parent, string Name)> procs, int pid)
+    {
+        for (int i = 0; i < 64 && procs.TryGetValue(pid, out var p); i++)
+        {
+            if (AppAudioPlan.IsChat(p.Name)) return true;
+            if (p.Parent == pid) break;
+            pid = p.Parent;
+        }
+        return false;
     }
 
     private void Close(int pid)

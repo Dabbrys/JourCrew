@@ -20,6 +20,7 @@ public class ConfigTests
         Assert.True(cfg.HomeAfterSave);
         Assert.False(cfg.CensorGameAudio); // ek yük/kredi: kullanıcı açar
         Assert.Equal("Spotify", cfg.ExcludeApps); // telifli müzik yayına gitmesin
+        Assert.Equal("all", cfg.CensorGameScope);
     }
 
     [Fact]

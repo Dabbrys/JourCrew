@@ -58,6 +58,9 @@ public sealed class AppConfig
     /// Oyun sesinden çıkarılan uygulamalar (virgülle; ör. "Spotify"): kulaklıkta duyulur, yayına gitmez.
     /// Boşsa oyun sesi cihazının tamamı yakalanır (eski davranış). Windows 11 gerekir.
     /// </summary>
+    /// <summary>Hoparlör sansürünün kapsamı: "all" (bütün hoparlör sesi) ya da "discord" (yalnız Discord; Windows 11).</summary>
+    [JsonPropertyName("censor_game_scope")] public string CensorGameScope { get; set; } = "all";
+
     [JsonPropertyName("exclude_apps")] public string ExcludeApps { get; set; } = "Spotify";
 
     public static readonly string[] WhisperModels =
@@ -128,6 +131,7 @@ public sealed class AppConfig
         Fps = Math.Clamp(Fps, MinFps, MaxFps);
         if (string.IsNullOrWhiteSpace(AllowFile)) AllowFile = "izinli_kelimeler.txt";
         ExcludeApps ??= ""; // elle düzenlenmiş dosyada null
+        if (CensorGameScope is not ("all" or "discord")) CensorGameScope = "all";
         DelayMs = Math.Clamp(DelayMs, 300, MaxDelayMs);
         VideoOffsetMs = Math.Clamp(VideoOffsetMs, -MaxOffsetMs, MaxOffsetMs);
         MicVolume = Math.Clamp(MicVolume, 0, 2);

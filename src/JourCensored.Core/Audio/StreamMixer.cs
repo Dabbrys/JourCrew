@@ -35,6 +35,31 @@ public sealed class StreamMixer
         get { lock (_lock) return _streams.Count == 0 ? 0 : _streams.Values.Max(q => q.Count); }
     }
 
+    /// <summary>
+    /// Sohbet akışlarını (<paramref name="chatIds"/>) ayrı karıştırır: yalnız onlar sansürlenebilsin.
+    /// İki çıkış aynı kareleri kapsar; toplamları <see cref="Mix(int)"/> ile aynıdır.
+    /// </summary>
+    public float[] Mix(int frames, IReadOnlySet<int> chatIds, out float[] chat)
+    {
+        var outp = new float[frames * 2];
+        chat = new float[frames * 2];
+        lock (_lock)
+        {
+            foreach (var (id, q) in _streams)
+            {
+                var dst = chatIds.Contains(id) ? chat : outp;
+                int n = Math.Min(frames, q.Count);
+                for (int i = 0; i < n; i++)
+                {
+                    var (l, r) = q.Dequeue();
+                    dst[2 * i] += l;
+                    dst[2 * i + 1] += r;
+                }
+            }
+        }
+        return outp;
+    }
+
     public float[] Mix(int frames)
     {
         var outp = new float[frames * 2];

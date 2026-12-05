@@ -19,6 +19,9 @@ public sealed class AudioEngine : IDisposable
     private readonly int _rate;
     private readonly DelayFifo _micFifo;
     private readonly DelayFifo _gameFifo;
+    // "Yalnız Discord" hoparlör sansürü: Discord ayrı kuyrukta gecikir, bip yalnız ona uygulanır.
+    private readonly DelayFifo _chatFifo;
+    private volatile bool _chatOnly;
     private readonly Censor _censor;
     private readonly Decimator _decimator;
     private readonly WordList _words;
@@ -73,6 +76,7 @@ public sealed class AudioEngine : IDisposable
         int tol = _rate * cfg.DriftToleranceMs / 1000;
         _micFifo = new DelayFifo(1, target, tol);
         _gameFifo = new DelayFifo(2, target, tol);
+        _chatFifo = new DelayFifo(2, target, tol);
         _censor = CensorFactory.Create(cfg, log);
         _gameCensor = CensorFactory.Create(cfg, _ => { }); // uyarılar zaten bir kez yazıldı
         _decimator = new Decimator(_rate / ISpotter.Rate);
@@ -92,6 +96,7 @@ public sealed class AudioEngine : IDisposable
         int target = _rate * delayMs / 1000;
         _micFifo.SetTarget(target);
         _gameFifo.SetTarget(target);
+        _chatFifo.SetTarget(target);
         _cfg.DelayMs = delayMs;
     }
 
@@ -200,11 +205,15 @@ public sealed class AudioEngine : IDisposable
                 if (gameDev.ID == outDev.ID)
                     throw new InvalidOperationException("Oyun sesi cihazı ile çıkış cihazı aynı olamaz (ses kendine döner).");
                 var excluded = AppAudioPlan.ParseNames(_cfg.ExcludeApps);
-                if (excluded.Length > 0 && AppLoopback.Supported)
+                bool discordOnly = _cfg.CensorGameAudio && _cfg.CensorGameScope == "discord";
+                if (discordOnly && !AppLoopback.Supported)
+                    _log("Not: \"Yalnız Discord\" hoparlör sansürü Windows 11 ister; bütün hoparlör sesi sansürleniyor.");
+                if ((excluded.Length > 0 || discordOnly) && AppLoopback.Supported)
                 {
+                    _chatOnly = discordOnly;
                     _log($"Oyun sesi: {gameDev.FriendlyName} (uygulama uygulama; yayına gitmeyen: {string.Join(", ", excluded)})");
-                    _appGame = new FilteredGameCapture(gameDev.ID, excluded, _rate, _log);
-                    _appGame.DataAvailable += st => { if (Running) PushGame(st); };
+                    _appGame = new FilteredGameCapture(gameDev.ID, excluded, _rate, _log, splitChat: _chatOnly);
+                    _appGame.DataAvailable += (st, chat) => { if (Running) PushGame(st, chat); };
                     _appGame.Failed += why => new Thread(() => FallBackToDeviceLoopback(gameDev.ID, why)) { IsBackground = true }.Start();
                 }
                 else
@@ -391,6 +400,11 @@ public sealed class AudioEngine : IDisposable
         var app = _appGame;
         _appGame = null;
         app?.Dispose();
+        if (_chatOnly)
+        {
+            _chatOnly = false; // Discord artık ayrı gelmiyor: bütün hoparlör sesi sansürlensin
+            _log("Hoparlör sansürü bütün hoparlör sesine geçti (Discord ayrı alınamıyor).");
+        }
         if (!Running) return;
         try
         {
@@ -414,15 +428,18 @@ public sealed class AudioEngine : IDisposable
     }
 
     /// <summary>Gecikme kuyruğuna ve (açıksa) hoparlör tanıyıcısına oyun sesi (iç içe stereo, programın hızında).</summary>
-    private void PushGame(float[] st)
+    private void PushGame(float[] st, float[]? chat = null)
     {
         _gameFifo.Push(st);
+        if (chat is not null) _chatFifo.Push(chat); // aynı uzunlukta: iki kuyruğun kare sırası aynı kalır
         if (_gameSpotter is { } sp)
         {
             // Stereo → mono → 16 kHz; her kare beslenir ki tanıyıcının zamanı kuyruğun kare sırasıyla aynı olsun.
-            int frames = st.Length / 2;
+            // "Yalnız Discord": tanıyıcı yalnız Discord'u duyar (müzik/efekt yanlış bip'i ve yük düşer).
+            var src = _chatOnly && chat is not null ? chat : st;
+            int frames = src.Length / 2;
             if (_gameMono.Length != frames) _gameMono = new float[frames];
-            for (int i = 0; i < frames; i++) _gameMono[i] = 0.5f * (st[2 * i] + st[2 * i + 1]);
+            for (int i = 0; i < frames; i++) _gameMono[i] = 0.5f * (src[2 * i] + src[2 * i + 1]);
             sp.Feed(_gameDecimator.Process(_gameMono));
         }
     }
@@ -455,7 +472,16 @@ public sealed class AudioEngine : IDisposable
         {
             var game = _fillGame.AsSpan(0, frames * 2);
             int realGame = _gameFifo.Pop(game, out long gameStart);
-            _gameCensor.ApplyStereo(game, gameStart, realGame);
+            if (_chatOnly)
+            {
+                // Bip yalnız Discord'a; oyun sesi kesilmeden altta sürer.
+                if (_fillChat.Length < frames * 2) _fillChat = new float[frames * 2];
+                var chat = _fillChat.AsSpan(0, frames * 2);
+                int realChat = _chatFifo.Pop(chat, out long chatStart);
+                _gameCensor.ApplyStereo(chat, chatStart, realChat);
+                for (int i = 0; i < frames * 2; i++) game[i] += chat[i];
+            }
+            else _gameCensor.ApplyStereo(game, gameStart, realGame);
             for (int i = 0; i < frames; i++)
             {
                 float m = mic[i] * mg;
@@ -476,6 +502,7 @@ public sealed class AudioEngine : IDisposable
 
     private float[] _fillMic = Array.Empty<float>();
     private float[] _fillGame = Array.Empty<float>();
+    private float[] _fillChat = Array.Empty<float>();
 
     private sealed class MixProvider : IWaveProvider
     {

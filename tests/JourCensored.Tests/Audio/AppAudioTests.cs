@@ -83,4 +83,28 @@ public class StreamMixerTests
         m.Remove(1);
         Assert.Equal(new float[] { 0, 0 }, m.Mix(1));
     }
+
+    [Fact]
+    public void MixSplit_SeparatesChatStreams()
+    {
+        var m = new StreamMixer(100);
+        m.Push(1, new float[] { 0.1f, 0.1f });   // oyun
+        m.Push(2, new float[] { 0.5f, 0.5f });   // Discord
+        var others = m.Mix(1, new HashSet<int> { 2 }, out var chat);
+        Assert.Equal(new[] { 0.1f, 0.1f }, others);
+        Assert.Equal(new[] { 0.5f, 0.5f }, chat);
+    }
+}
+
+public class ChatAppTests
+{
+    [Theory]
+    [InlineData("Discord.exe", true)]
+    [InlineData("DiscordPTB.exe", true)]
+    [InlineData("discordcanary", true)]
+    [InlineData("Game.exe", false)]
+    public void IsChat_MatchesDiscordVariants(string name, bool expected)
+    {
+        Assert.Equal(expected, AppAudioPlan.IsChat(name));
+    }
 }

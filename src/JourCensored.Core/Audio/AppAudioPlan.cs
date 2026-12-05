@@ -12,6 +12,9 @@ public static class AppAudioPlan
         text.Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(Normalize).Where(n => n.Length > 0).Distinct().ToArray();
 
+    /// <summary>Sohbet uygulaması mı (Discord, Discord PTB/Canary): "yalnız Discord" sansürü için.</summary>
+    public static bool IsChat(string processName) => Normalize(processName).StartsWith("discord", StringComparison.Ordinal);
+
     private static string Normalize(string name)
     {
         name = name.Trim().ToLowerInvariant();
