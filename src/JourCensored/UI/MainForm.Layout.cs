@@ -302,6 +302,7 @@ public sealed partial class MainForm
         foreach (var (action, label) in HotkeyActions)
         {
             var box = new TextBox { Width = 200, ReadOnly = true };
+            box.KeyPress += (_, e) => e.Handled = true; // salt okunur kutuya basılan tuş "ding" çalmasın
             var assign = new Button { Text = "Ata", AutoSize = true };
             var clear = new Button { Text = "Temizle", AutoSize = true };
             assign.Click += (_, _) => CaptureHotkey(box);
@@ -317,6 +318,8 @@ public sealed partial class MainForm
         var logBody = new Panel { Dock = DockStyle.Fill };
         var clearLog = new Button { Text = "Kaydı temizle", AutoSize = true, Dock = DockStyle.Right };
         clearLog.Click += (_, _) => _log.Clear();
+        // Odak kayıttayken basılan tuş (ör. bas-konuş tuşu) salt okunur kutuda Windows uyarı sesi çalıyordu.
+        _log.KeyPress += (_, e) => e.Handled = true;
         var logBar = new Panel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 10, 0, 0) };
         var copyLog = new Button { Text = "Kaydı kopyala", AutoSize = true, Dock = DockStyle.Right };
         copyLog.Click += (_, _) =>

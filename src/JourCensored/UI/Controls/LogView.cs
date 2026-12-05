@@ -5,6 +5,8 @@ namespace JourCensored.UI.Controls;
 /// <summary>
 /// Kayıt kutusuna satır ekler. Kullanıcı en alttaysa yeni satırları izler; yukarı kaydırıp eski
 /// satırları okuyorsa görünüm ve seçim yerinde kalır (her yeni satırda en sona atmaz).
+/// Ekleme ve kırpma sırasında kutu kısa süre yazılabilir yapılır: salt okunur RichEdit metin
+/// silmeyi reddedip Windows uyarı sesi çalabiliyordu (2000 satırdan sonra her yeni satırda).
 /// </summary>
 internal static class LogView
 {
@@ -14,6 +16,15 @@ internal static class LogView
     {
         if (lines.Count == 0) return;
         IntPtr h = box.Handle;
+        // WinForms ReadOnly özelliği yerine doğrudan ileti: renk/yeniden çizim değişmesin.
+        bool ro = box.ReadOnly;
+        if (ro) SendMessage(h, EmSetReadOnly, IntPtr.Zero, IntPtr.Zero);
+        try { AppendCore(box, h, lines); }
+        finally { if (ro) SendMessage(h, EmSetReadOnly, (IntPtr)1, IntPtr.Zero); }
+    }
+
+    private static void AppendCore(RichTextBox box, IntPtr h, IReadOnlyList<(string Text, Color Color)> lines)
+    {
         bool follow = AtBottom(h);
         var pos = new Point();
         int selStart = box.SelectionStart, selLen = box.SelectionLength;
@@ -58,6 +69,7 @@ internal static class LogView
         return si.Pos + (int)si.Page >= si.Max - 20;
     }
 
+    private const int EmSetReadOnly = 0x00CF;
     private const int WmSetRedraw = 0x000B, EmGetScrollPos = 0x04DD, EmSetScrollPos = 0x04DE, SbVert = 1;
     private const uint SifAll = 0x17;
 
