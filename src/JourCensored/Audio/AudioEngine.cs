@@ -19,18 +19,25 @@ public sealed class AudioEngine : IDisposable
     private readonly int _rate;
     private readonly DelayFifo _micFifo;
     private readonly DelayFifo _gameFifo;
+    // "Yalnız Discord" hoparlör sansürü: Discord ayrı kuyrukta gecikir, bip yalnız ona uygulanır.
+    private readonly DelayFifo _chatFifo;
+    private volatile bool _chatOnly;
     private readonly Censor _censor;
     private readonly Decimator _decimator;
     private readonly WordList _words;
 
-    private volatile ISpotter? _spotter;
+    // Tanıyıcı yuvaları: yayın sürerken değiştirilebilir (EVREN → yedek Whisper → EVREN); yuva,
+    // sonradan takılan tanıyıcının kelime zamanlarını yayın sesinin zamanına kaydırır.
+    private readonly FeedSlot<ISpotter> _micSpot = new(ISpotter.Rate);
     // Hoparlör sesi (oyun, Discord, müzik) için ikinci tanıyıcı ve ayrı sansür (kare indeksiyle).
-    private volatile ISpotter? _gameSpotter;
+    private readonly FeedSlot<ISpotter> _gameSpot = new(ISpotter.Rate);
+    private int _returning;
     private readonly Censor _gameCensor;
     private readonly Decimator _gameDecimator;
     private float[] _gameMono = Array.Empty<float>();
     private WasapiCapture? _mic;
     private WasapiLoopbackCapture? _game;
+    private FilteredGameCapture? _appGame; // hariç tutulan uygulamalar varken: uygulama uygulama yakalama
     private WasapiOut? _out;
     private LinearResampler? _micResampler, _gameResampler;
     private int _stopping;
@@ -72,6 +79,7 @@ public sealed class AudioEngine : IDisposable
         int tol = _rate * cfg.DriftToleranceMs / 1000;
         _micFifo = new DelayFifo(1, target, tol);
         _gameFifo = new DelayFifo(2, target, tol);
+        _chatFifo = new DelayFifo(2, target, tol);
         _censor = CensorFactory.Create(cfg, log);
         _gameCensor = CensorFactory.Create(cfg, _ => { }); // uyarılar zaten bir kez yazıldı
         _decimator = new Decimator(_rate / ISpotter.Rate);
@@ -91,6 +99,7 @@ public sealed class AudioEngine : IDisposable
         int target = _rate * delayMs / 1000;
         _micFifo.SetTarget(target);
         _gameFifo.SetTarget(target);
+        _chatFifo.SetTarget(target);
         _cfg.DelayMs = delayMs;
     }
 
@@ -151,7 +160,7 @@ public sealed class AudioEngine : IDisposable
     /// <summary>Motorun ham kelime zamanları (sn); motorun ek payı burada eklenir.</summary>
     private (long A, long B) CensorRaw(double startS, double endS)
     {
-        var pad = _spotter?.ExtraPadSec ?? (0, 0);
+        var pad = _micSpot.Current?.ExtraPadSec ?? (0, 0);
         return _censor.AddSeconds(Math.Max(0, startS - pad.Before), endS + pad.After);
     }
 
@@ -172,13 +181,8 @@ public sealed class AudioEngine : IDisposable
         _log($"Yasaklı kayıt sayısı: {_words.Count}");
         _log("Konuşma tanıma modeli yükleniyor...");
         if (_cfg.AsrEngine == "whisper" && _cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log); // Whisper yüklenmeden önce
-        Attach(_cfg.AsrEngine switch
-        {
-            "vosk" => new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnHit, _log),
-            "evren" => new EvrenSpotter(_evrenKey, _cfg.WordsFile, _cfg.AllowFile, OnHit, _log, _cfg.LogTranscript),
-            _ => NewWhisper(),
-        });
-        if (_cfg.GameAudio && _cfg.CensorGameAudio) StartGameSpotter();
+        AttachMic(NewSpotter(_cfg.AsrEngine, game: false, out var micClock), micClock);
+        if (_cfg.GameAudio && _cfg.CensorGameAudio) StartGameSpotter(_cfg.AsrEngine);
         try
         {
             var micDev = Devices.FindMic(_cfg.MicDevice);
@@ -198,11 +202,26 @@ public sealed class AudioEngine : IDisposable
                 var gameDev = Devices.FindSpeaker(_cfg.GameDevice);
                 if (gameDev.ID == outDev.ID)
                     throw new InvalidOperationException("Oyun sesi cihazı ile çıkış cihazı aynı olamaz (ses kendine döner).");
-                _log($"Oyun sesi: {gameDev.FriendlyName} (loopback)");
-                _game = new WasapiLoopbackCapture(gameDev);
-                _gameResampler = MakeResampler(_game.WaveFormat, 2);
-                _game.DataAvailable += OnGameData;
-                _game.RecordingStopped += OnDeviceStopped;
+                var excluded = AppAudioPlan.ParseNames(_cfg.ExcludeApps);
+                bool discordOnly = _cfg.CensorGameAudio && _cfg.CensorGameScope == "discord";
+                if (discordOnly && !AppLoopback.Supported)
+                    _log("Not: \"Yalnız Discord\" hoparlör sansürü Windows 11 ister; bütün hoparlör sesi sansürleniyor.");
+                if ((excluded.Length > 0 || discordOnly) && AppLoopback.Supported)
+                {
+                    _chatOnly = discordOnly;
+                    _log($"Oyun sesi: {gameDev.FriendlyName} (uygulama uygulama; yayına gitmeyen: {string.Join(", ", excluded)})");
+                    _appGame = new FilteredGameCapture(gameDev.ID, excluded, _rate, _log, splitChat: _chatOnly);
+                    _appGame.DataAvailable += (st, chat) => { if (Running) PushGame(st, chat); };
+                    _appGame.Failed += why => new Thread(() => FallBackToDeviceLoopback(gameDev.ID, why)) { IsBackground = true }.Start();
+                }
+                else
+                {
+                    if (excluded.Length > 0)
+                        _log($"Not: Uygulama hariç tutma ({string.Join(", ", excluded)}) Windows 11 ister; bu Windows'ta oyun sesi cihazının tamamı yayına gidiyor. " +
+                             "Spotify'ı yayından çıkarmak için Windows ses ayarlarında onu başka bir çıkışa yönlendirin.");
+                    _log($"Oyun sesi: {gameDev.FriendlyName} (loopback)");
+                    StartDeviceLoopback(gameDev);
+                }
             }
 
             _out = new WasapiOut(outDev, AudioClientShareMode.Shared, true, 50);
@@ -212,6 +231,7 @@ public sealed class AudioEngine : IDisposable
             Running = true;
             _mic.StartRecording();
             _game?.StartRecording();
+            _appGame?.Start();
             _out.Play();
             var mode = _cfg.GameAudio ? "oyun sesi de gecikmeli" : "yalnızca mikrofon";
             _log($"Ses çalışıyor. Gecikme: {_cfg.DelayMs} ms ({mode}).");
@@ -224,37 +244,83 @@ public sealed class AudioEngine : IDisposable
     }
 
     /// <summary>
+    /// Tanıyıcı oluşturur. Kelime zamanları tanıyıcının ilk örneğinden sayılır; <paramref name="clock"/>
+    /// takıldığı anın yayın zamanını tutar ve olaylara eklenir (yayın ortasında takılan yedek için).
+    /// </summary>
+    private ISpotter NewSpotter(string engine, bool game, out SpotClock clock)
+    {
+        var c = clock = new SpotClock();
+        Action<string, double, double> hit = game
+            ? (w, s, e) => OnGameHit(w, s + c.Offset, e + c.Offset)
+            : (w, s, e) => OnHit(w, s + c.Offset, e + c.Offset);
+        Action<double, double> grew = game
+            ? (s, e) => GameCensorRaw(s + c.Offset, e + c.Offset)
+            : (s, e) => CensorRaw(s + c.Offset, e + c.Offset);
+        Action<string> log = game ? m => _log(LogTag.Insert(m, "[Hoparlör]")) : _log;
+        ISpotter sp = engine switch
+        {
+            "vosk" => new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, hit, log),
+            "evren" => new EvrenSpotter(_evrenKey, _cfg.WordsFile, _cfg.AllowFile, hit, log, _cfg.LogTranscript),
+            // Ayrı işlemde: ekran kartı sürücüsü/whisper.cpp çökerse program kapanmaz, Whisper yeniden başlar.
+            _ => new RemoteWhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _cfg.WordsFile,
+                                          _cfg.AllowFile, _cfg.WhisperGpu, hit, log, logTranscript: _cfg.LogTranscript),
+        };
+        // Aynı küfrün genişleyen aralığı: sansürle ama bip sayma.
+        if (sp is RemoteWhisperSpotter w) w.Extended += grew;
+        if (sp is EvrenSpotter ev) ev.Extended += grew;
+        return sp;
+    }
+
+    /// <summary>Mikrofon tanıyıcısını takar; öncekini döndürür (çağıran kapatır).</summary>
+    private ISpotter? AttachMic(ISpotter spotter, SpotClock clock)
+    {
+        _log($"Konuşma tanıma: {spotter.Description}");
+        spotter.Failed += msg => OnSpotterFailed(spotter, msg);
+        return _micSpot.Swap(spotter, o => clock.Offset = o);
+    }
+
+    /// <summary>
+    /// Değiştirilen tanıyıcıyı birkaç saniye sonra kapatır: elindeki son sesi bitirsin, değişim
+    /// anında söylenen küfür kaçmasın (artık beslenmez; zamanları kendi saatiyle doğru düşer).
+    /// </summary>
+    private static void Retire(ISpotter? old)
+    {
+        if (old is null) return;
+        Task.Delay(3000).ContinueWith(_ => { try { old.Dispose(); } catch { } });
+    }
+
+    /// <summary>
     /// Hoparlör sesini de dinleyen ikinci tanıyıcı (mikrofonla aynı motor). Başlamazsa yayın
     /// durmaz; yalnız hoparlör sesi sansürsüz gider ve kayda yazılır.
     /// </summary>
-    private void StartGameSpotter()
+    private void StartGameSpotter(string engine)
     {
-        void Log(string m) => _log(LogTag.Insert(m, "[Hoparlör]"));
         try
         {
-            ISpotter sp = _cfg.AsrEngine switch
-            {
-                "vosk" => new VoskSpotter(_cfg.ModelPath, _words, _cfg.GrammarMode, OnGameHit, Log),
-                "evren" => new EvrenSpotter(_evrenKey, _cfg.WordsFile, _cfg.AllowFile, OnGameHit, Log, _cfg.LogTranscript),
-                _ => new RemoteWhisperSpotter(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _cfg.WordsFile,
-                                              _cfg.AllowFile, _cfg.WhisperGpu, OnGameHit, Log, logTranscript: _cfg.LogTranscript),
-            };
-            if (sp is RemoteWhisperSpotter w) w.Extended += (a, b) => GameCensorRaw(a, b);
-            if (sp is EvrenSpotter ev) ev.Extended += (a, b) => GameCensorRaw(a, b);
-            sp.Failed += msg =>
-            {
-                if (!ReferenceEquals(_gameSpotter, sp)) return;
-                _gameSpotter = null;
-                _log($"UYARI: Hoparlör sansürü durdu ({msg}); hoparlör sesi sansürsüz gidiyor. Yeniden denemek için Durdur → Başlat.");
-                new Thread(sp.Dispose) { IsBackground = true }.Start(); // olay tanıyıcının kendi iş parçacığında gelir
-            };
-            _gameSpotter = sp;
+            var sp = NewSpotter(engine, game: true, out var clock);
+            sp.Failed += msg => OnGameSpotterFailed(sp, msg);
+            Retire(_gameSpot.Swap(sp, o => clock.Offset = o));
+            if (!Running && _gameSpot.Clear(sp)) { sp.Dispose(); return; } // bu arada Durdur'a basıldı
             _log($"Hoparlör sesi de sansürleniyor: {sp.Description}");
         }
         catch (Exception e)
         {
             _log($"UYARI: Hoparlör sansürü başlatılamadı ({e.Message}); yalnız mikrofon sansürleniyor.");
         }
+    }
+
+    private void OnGameSpotterFailed(ISpotter failed, string msg)
+    {
+        if (!_gameSpot.Clear(failed)) return; // zaten değiştirildi
+        new Thread(failed.Dispose) { IsBackground = true }.Start(); // olay tanıyıcının kendi iş parçacığında gelir
+        if (failed is EvrenSpotter && Running && WhisperModels.IsDownloaded(AppContext.BaseDirectory, _cfg.WhisperModel))
+        {
+            // Mikrofondaki gibi: hoparlör sansürü de durmasın, yerel Whisper'a geçsin.
+            _log($"UYARI: Hoparlör sansürü: EVREN durdu ({msg}); yerel Whisper'a geçiliyor…");
+            new Thread(() => { if (Running) StartGameSpotter("whisper"); }) { IsBackground = true, Name = "whisper-yedek-hoparlor" }.Start();
+            return;
+        }
+        _log($"UYARI: Hoparlör sansürü durdu ({msg}); hoparlör sesi sansürsüz gidiyor. Yeniden denemek için Durdur → Başlat.");
     }
 
     private void OnGameHit(string word, double startS, double endS)
@@ -270,27 +336,13 @@ public sealed class AudioEngine : IDisposable
 
     private (long A, long B) GameCensorRaw(double startS, double endS)
     {
-        var pad = _gameSpotter?.ExtraPadSec ?? (0, 0);
+        var pad = _gameSpot.Current?.ExtraPadSec ?? (0, 0);
         return _gameCensor.AddSeconds(Math.Max(0, startS - pad.Before), endS + pad.After);
-    }
-
-    /// <summary>Ayrı işlemde: ekran kartı sürücüsü/whisper.cpp çökerse program kapanmaz, Whisper yeniden başlar.</summary>
-    private RemoteWhisperSpotter NewWhisper() =>
-        new(WhisperModels.PathFor(AppContext.BaseDirectory, _cfg.WhisperModel), _cfg.WordsFile, _cfg.AllowFile,
-            _cfg.WhisperGpu, OnHit, _log, logTranscript: _cfg.LogTranscript);
-
-    private void Attach(ISpotter spotter)
-    {
-        _log($"Konuşma tanıma: {spotter.Description}");
-        // Aynı küfrün genişleyen aralığı: sansürle ama bip sayma.
-        if (spotter is RemoteWhisperSpotter whisper) whisper.Extended += (s, e) => CensorRaw(s, e);
-        if (spotter is EvrenSpotter evren) evren.Extended += (s, e) => CensorRaw(s, e);
-        spotter.Failed += msg => OnSpotterFailed(spotter, msg);
-        _spotter = spotter;
     }
 
     private void OnSpotterFailed(ISpotter failed, string msg)
     {
+        if (!ReferenceEquals(_micSpot.Current, failed)) return; // zaten değiştirildi (ör. EVREN'e dönüldü)
         // Sansür çalışmıyorsa sansürsüz ses gitmesin: mikrofonu sustur.
         if (failed is EvrenSpotter && WhisperModels.IsDownloaded(AppContext.BaseDirectory, _cfg.WhisperModel))
         {
@@ -309,19 +361,59 @@ public sealed class AudioEngine : IDisposable
         try
         {
             if (_cfg.WhisperGpu) VulkanCompat.ApplyIfAmd(_log);
-            var whisper = NewWhisper();
+            var whisper = NewSpotter("whisper", game: false, out var clock);
             if (!Running) { whisper.Dispose(); return; }
-            Attach(whisper);
-            if (!Running) { whisper.Dispose(); return; } // bu arada Durdur'a basıldı
+            var old = AttachMic(whisper, clock);
+            if (old is not null && !ReferenceEquals(old, failed)) Retire(old);
             failed.Dispose();
+            if (!Running) { if (_micSpot.Clear(whisper)) whisper.Dispose(); return; } // bu arada Durdur'a basıldı
             _safety.Unmute(CaptureNow);
-            _log("Yerel Whisper çalışıyor; mikrofon yeniden açıldı. EVREN'e dönmek için Durdur → Başlat yapın.");
+            _log("Yerel Whisper çalışıyor; mikrofon yeniden açıldı. İnternet/kredi düzelince \"EVREN'e dön\" ile geri geçebilirsiniz.");
         }
         catch (Exception e)
         {
             _mute.Mute(_micFifo.HeadIndex);
             _log($"HATA: Yerel Whisper da başlatılamadı ({e.Message}). Güvenlik için mikrofon SUSTURULDU; Durdur → Başlat yapın.");
         }
+    }
+
+    /// <summary>EVREN seçiliyken mikrofon ya da hoparlör yedek Whisper'da (veya durmuş) mı.</summary>
+    public bool OnBackup =>
+        Running && _cfg.AsrEngine == "evren" &&
+        (_micSpot.Current is not EvrenSpotter || (_cfg.GameAudio && _cfg.CensorGameAudio && _gameSpot.Current is not EvrenSpotter));
+
+    /// <summary>
+    /// Yedek Whisper'dan EVREN'e döner (tek tuş). EVREN'e ulaşılamazsa Whisper'la devam eder.
+    /// Arka planda çalışır; sonuç kayda yazılır.
+    /// </summary>
+    public void ReturnToEvren()
+    {
+        if (!Running || _cfg.AsrEngine != "evren") return;
+        bool mic = _micSpot.Current is not EvrenSpotter;
+        bool game = _cfg.GameAudio && _cfg.CensorGameAudio && _gameSpot.Current is not EvrenSpotter;
+        if (!mic && !game) { _log("Zaten EVREN çalışıyor."); return; }
+        if (Interlocked.Exchange(ref _returning, 1) == 1) return;
+        _log("EVREN'e dönülüyor…");
+        new Thread(() =>
+        {
+            try
+            {
+                if (mic)
+                {
+                    var sp = NewSpotter("evren", game: false, out var clock); // ulaşılamazsa burada hata
+                    if (!Running) { sp.Dispose(); return; }
+                    Retire(AttachMic(sp, clock));
+                    if (!Running) { if (_micSpot.Clear(sp)) sp.Dispose(); return; }
+                }
+                if (game) StartGameSpotter("evren");
+                _log("EVREN'e dönüldü.");
+            }
+            catch (Exception e)
+            {
+                _log($"UYARI: EVREN'e dönülemedi ({e.Message}); yedek Whisper'la devam ediliyor.");
+            }
+            finally { Volatile.Write(ref _returning, 0); }
+        }) { IsBackground = true, Name = "evren-donus" }.Start();
     }
 
     private LinearResampler? MakeResampler(WaveFormat f, int channels) =>
@@ -347,8 +439,8 @@ public sealed class AudioEngine : IDisposable
         MicLevel = peak;
         _micFifo.Push(mono);
         // 48 kHz -> 16 kHz (alçak geçiren süzgeçle) -> konuşma tanıma
-        _spotter?.Feed(_decimator.Process(mono));
-        double backlog = _spotter?.BacklogSeconds ?? 0;
+        _micSpot.Feed(_decimator.Process(mono), static (sp, x) => sp.Feed(x));
+        double backlog = _micSpot.Current?.BacklogSeconds ?? 0;
         switch (_watchdog.Update(backlog, _cfg.DelayMs / 1000.0))
         {
             case WatchdogAction.Mute:
@@ -364,19 +456,62 @@ public sealed class AudioEngine : IDisposable
         }
     }
 
+    private void StartDeviceLoopback(MMDevice gameDev)
+    {
+        _game = new WasapiLoopbackCapture(gameDev);
+        _gameResampler = MakeResampler(_game.WaveFormat, 2);
+        _game.DataAvailable += OnGameData;
+        _game.RecordingStopped += OnDeviceStopped;
+    }
+
+    /// <summary>Uygulama sesi yakalama bu bilgisayarda çalışmadı: cihazın tamamına dön (yayın durmaz).</summary>
+    private void FallBackToDeviceLoopback(string deviceId, string why)
+    {
+        var app = _appGame;
+        _appGame = null;
+        app?.Dispose();
+        if (_chatOnly)
+        {
+            _chatOnly = false; // Discord artık ayrı gelmiyor: bütün hoparlör sesi sansürlensin
+            _log("Hoparlör sansürü bütün hoparlör sesine geçti (Discord ayrı alınamıyor).");
+        }
+        if (!Running) return;
+        try
+        {
+            using var en = new MMDeviceEnumerator();
+            StartDeviceLoopback(en.GetDevice(deviceId));
+            _game!.StartRecording();
+            _log($"UYARI: Uygulama hariç tutma çalışmadı ({why}); oyun sesi cihazının tamamı yayına gidiyor (Spotify dahil).");
+        }
+        catch (Exception e)
+        {
+            _log($"HATA: Oyun sesi yakalanamadı ({e.Message}). Durdur → Başlat yapın.");
+        }
+    }
+
     private void OnGameData(object? sender, WaveInEventArgs e)
     {
-        if (!Running || e.BytesRecorded == 0) return;
-        var st = Decode(_game!.WaveFormat, e.Buffer, e.BytesRecorded, 2);
+        if (!Running || e.BytesRecorded == 0 || sender is not WasapiLoopbackCapture cap) return;
+        var st = Decode(cap.WaveFormat, e.Buffer, e.BytesRecorded, 2);
         if (_gameResampler is not null) st = _gameResampler.Process(st);
+        PushGame(st);
+    }
+
+    /// <summary>Gecikme kuyruğuna ve (açıksa) hoparlör tanıyıcısına oyun sesi (iç içe stereo, programın hızında).</summary>
+    private void PushGame(float[] st, float[]? chat = null)
+    {
         _gameFifo.Push(st);
-        if (_gameSpotter is { } sp)
+        if (chat is not null) _chatFifo.Push(chat); // aynı uzunlukta: iki kuyruğun kare sırası aynı kalır
+        if (_cfg.CensorGameAudio)
         {
             // Stereo → mono → 16 kHz; her kare beslenir ki tanıyıcının zamanı kuyruğun kare sırasıyla aynı olsun.
-            int frames = st.Length / 2;
+            // "Yalnız Discord": tanıyıcı yalnız Discord'u duyar (müzik/efekt yanlış bip'i ve yük düşer).
+            var src = _chatOnly && chat is not null ? chat : st;
+            int frames = src.Length / 2;
             if (_gameMono.Length != frames) _gameMono = new float[frames];
-            for (int i = 0; i < frames; i++) _gameMono[i] = 0.5f * (st[2 * i] + st[2 * i + 1]);
-            sp.Feed(_gameDecimator.Process(_gameMono));
+            for (int i = 0; i < frames; i++) _gameMono[i] = 0.5f * (src[2 * i] + src[2 * i + 1]);
+            // Tanıyıcı yokken de sayılır: sonradan takılan yedeğin zamanı kuyrukla aynı kalsın.
+            _gameSpot.Feed(_gameDecimator.Process(_gameMono), static (sp, x) => sp.Feed(x));
         }
     }
 
@@ -408,7 +543,16 @@ public sealed class AudioEngine : IDisposable
         {
             var game = _fillGame.AsSpan(0, frames * 2);
             int realGame = _gameFifo.Pop(game, out long gameStart);
-            _gameCensor.ApplyStereo(game, gameStart, realGame);
+            if (_chatOnly)
+            {
+                // Bip yalnız Discord'a; oyun sesi kesilmeden altta sürer.
+                if (_fillChat.Length < frames * 2) _fillChat = new float[frames * 2];
+                var chat = _fillChat.AsSpan(0, frames * 2);
+                int realChat = _chatFifo.Pop(chat, out long chatStart);
+                _gameCensor.ApplyStereo(chat, chatStart, realChat);
+                for (int i = 0; i < frames * 2; i++) game[i] += chat[i];
+            }
+            else _gameCensor.ApplyStereo(game, gameStart, realGame);
             for (int i = 0; i < frames; i++)
             {
                 float m = mic[i] * mg;
@@ -429,6 +573,7 @@ public sealed class AudioEngine : IDisposable
 
     private float[] _fillMic = Array.Empty<float>();
     private float[] _fillGame = Array.Empty<float>();
+    private float[] _fillChat = Array.Empty<float>();
 
     private sealed class MixProvider : IWaveProvider
     {
@@ -457,14 +602,14 @@ public sealed class AudioEngine : IDisposable
         Running = false;
         try { _mic?.StopRecording(); } catch { }
         try { _game?.StopRecording(); } catch { }
+        try { _appGame?.Dispose(); } catch { }
+        _appGame = null;
         try { _out?.Stop(); } catch { }
         _mic?.Dispose(); _mic = null;
         _game?.Dispose(); _game = null;
         _out?.Dispose(); _out = null;
-        _spotter?.Dispose(); _spotter = null;
-        var gs = _gameSpotter;
-        _gameSpotter = null;
-        gs?.Dispose();
+        _micSpot.Swap(null)?.Dispose();
+        _gameSpot.Swap(null)?.Dispose();
         MicLevel = 0;
         if (wasRunning) _log($"Ses durduruldu. Toplam bip: {Beeps}");
         Stopped?.Invoke();

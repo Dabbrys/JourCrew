@@ -162,18 +162,20 @@ public sealed partial class MainForm
         sidebar.Controls.Add(footer);
 
         // ---- üst çubuk
-        var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 6, RowCount = 1, Padding = new Padding(28, 18, 28, 10) };
+        var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 7, RowCount = 1, Padding = new Padding(28, 18, 28, 10) };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (int i = 0; i < 4; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _startBtn.Margin = Padding.Empty;
-        foreach (var b in new[] { _muteBtn, _testBtn, _hideBtn }) { b.Height = 40; b.Margin = new Padding(10, 0, 0, 0); }
+        foreach (var b in new[] { _evrenBtn, _muteBtn, _testBtn, _hideBtn }) { b.Height = 40; b.Margin = new Padding(10, 0, 0, 0); }
         top.Controls.Add(_startBtn, 0, 0);
         top.Controls.Add(_status, 1, 0);
-        top.Controls.Add(_muteBtn, 3, 0);
-        top.Controls.Add(_testBtn, 4, 0);
-        top.Controls.Add(_hideBtn, 5, 0);
+        top.Controls.Add(_evrenBtn, 3, 0);
+        top.Controls.Add(_muteBtn, 4, 0);
+        top.Controls.Add(_testBtn, 5, 0);
+        top.Controls.Add(_hideBtn, 6, 0);
+        _evrenBtn.Click += (_, _) => _audio?.ReturnToEvren();
         _startBtn.Click += (_, _) => { if (_audio is null && _video is null) StartAll(); else StopAll(); };
         _muteBtn.Click += (_, _) => ToggleMute();
         _testBtn.Click += (_, _) => _audio?.TestBeep();
@@ -199,6 +201,19 @@ public sealed partial class MainForm
         Section(ses, "Gecikme ve seviye");
         Row(ses, "Gecikme (ms)", _delay, Hint("kelimenin tanınması için ses ve görüntü bu kadar bekletilir"));
         Row(ses, "", _gameOn);
+        Row(ses, "Yayına giden uygulamalar", Flow(_apps, _appsRefresh),
+            Hint("İşaretli olanların sesi yayına gider. İşareti kaldırılan (ör. Spotify) kulaklıkta duyulur, yayına ve hoparlör sansürüne gitmez.\n" +
+                 "Listede o an oyun sesi cihazında ses çalan uygulamalar görünür; yoksa uygulamayı açıp Yenile'ye basın.\n" +
+                 "Windows 11 gerekir. Bir sonraki Başlat'ta etkinleşir."));
+        _gameOn.CheckedChanged += (_, _) => _apps.Enabled = _appsRefresh.Enabled = _gameOn.Checked;
+        _appsRefresh.Click += (_, _) => RefreshApps();
+        _game.SelectedIndexChanged += (_, _) => RefreshApps();
+        _apps.ItemCheck += (_, e) =>
+        {
+            if (_appsFilling) return;
+            var name = (string)_apps.Items[e.Index];
+            if (e.NewValue == CheckState.Checked) _excludedNames.Remove(name); else _excludedNames.Add(name);
+        };
         Row(ses, "Mikrofon seviyesi", _micVol, Pct(_micVol));
         Row(ses, "Oyun sesi seviyesi", _gameVol, Pct(_gameVol));
         AddPage(PAudio, Page(PAudio, "Mikrofon, oyun sesi ve yayına giden çıkış", ses));
@@ -247,6 +262,9 @@ public sealed partial class MainForm
                                                          "ses dakikası başına kredi harcar (hafta içi 09–18 arası 2 katı). EVREN'e ulaşılamazsa yerel Whisper'a geçilir."));
         _wModelRowLbl = Row(san, "Whisper modeli", _wModel);
         Row(san, "", _wGpu);
+        _censorScope.Items.AddRange(new object[] { "Bütün hoparlör sesi", "Yalnız Discord (oyun sesi kesilmez)" });
+        Row(san, "Hoparlör sansürü kapsamı", _censorScope, Hint("Yalnız Discord: tanıyıcı yalnız Discord'u dinler, bip yalnız Discord sesine uygulanır;\n" +
+                                                                 "müzik/efektte yanlış bip olmaz, yük ve kredi düşer. Windows 11 gerekir."));
         Row(san, "", _censorGame, Hint("Hoparlörden gelen konuşmaları da tanır ve yayında bip'ler; siz normal duyarsınız. Ses sayfasında \"Oyun sesi\" açık olmalı.\n" +
                                        "İkinci bir tanıyıcı çalışır: Whisper'da ekran kartı yükü, EVREN'de kredi yaklaşık iki katına çıkar. Müzik ve efektlerde yanlış bip olabilir."));
         Row(san, "", _logTranscript);
@@ -254,6 +272,7 @@ public sealed partial class MainForm
         Row(san, "", Hint("Yayın başlayınca tanıma hızı (Whisper ya da EVREN) ölçülür; önerilen en düşük gecikme Ana Sayfa'da\n" +
                           "\"Tanıma hızı\" kartında ve Kayıt'ta görünür. Gecikmeyi (Ses sayfası) en az bu değere ayarlayın."));
         _gameOn.CheckedChanged += (_, _) => _censorGame.Enabled = _gameOn.Checked; // hoparlör sesi yayına gitmiyorsa sansürü de yok
+        _censorGame.CheckedChanged += (_, _) => _censorScope.Enabled = _censorGame.Checked;
         _engine.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModel.SelectedIndexChanged += (_, _) => UpdateWhisperState();
         _wModelBtn.Click += async (_, _) => await DownloadWhisperModel();

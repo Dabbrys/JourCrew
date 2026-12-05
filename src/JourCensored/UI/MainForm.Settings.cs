@@ -21,6 +21,9 @@ public sealed partial class MainForm
         _keepComp.Checked = _cfg.KeepComposition;
         _censorMode.SelectedIndex = _cfg.CensorMode switch { "silence" => 1, "sound" => 2, _ => 0 };
         _soundPath.Text = _cfg.CensorSound;
+        _excludedNames.Clear();
+        foreach (var n in AppAudioPlan.ParseNames(_cfg.ExcludeApps)) _excludedNames.Add(Title(n));
+        RefreshApps();
         _beepHz.Value = Clamp(_beepHz, _cfg.BeepHz);
         _beepVol.Value = (int)Math.Round(_cfg.BeepVolume * 100);
         _pad.Value = Clamp(_pad, _cfg.PadMs);
@@ -32,6 +35,7 @@ public sealed partial class MainForm
         _wGpu.Checked = _cfg.WhisperGpu;
         _logTranscript.Checked = _cfg.LogTranscript;
         _censorGame.Checked = _cfg.CensorGameAudio;
+        _censorScope.SelectedIndex = _cfg.CensorGameScope == "discord" ? 1 : 0;
         foreach (var (action, _) in HotkeyActions)
         {
             var key = HotkeyOf(_cfg, action);
@@ -43,6 +47,35 @@ public sealed partial class MainForm
         _checkUpdates.Checked = _cfg.CheckUpdates;
         _homeAfterSave.Checked = _cfg.HomeAfterSave;
         try { _winStart.Checked = AutoStart.IsEnabled(); } catch { _winStart.Enabled = false; }
+    }
+
+    private bool _appsFilling;
+
+    private static string Title(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
+
+    /// <summary>
+    /// Yayına giden uygulamalar listesi: oyun sesi cihazında şu an ses çalanlar + daha önce
+    /// çıkarılanlar (kapalı olsalar da işaretsiz görünür). İşaretsiz = yayına gitmez.
+    /// </summary>
+    private void RefreshApps()
+    {
+        var running = _game.SelectedItem is string dev ? AppSessions.On(dev) : new List<string>();
+        var names = running.Select(n => Title(AppAudioPlan.ParseNames(n).FirstOrDefault() ?? n))
+                           .Concat(_excludedNames)
+                           .Distinct(StringComparer.OrdinalIgnoreCase)
+                           .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        _appsFilling = true;
+        try
+        {
+            _apps.BeginUpdate();
+            _apps.Items.Clear();
+            foreach (var n in names) _apps.Items.Add(n, !_excludedNames.Contains(n));
+        }
+        finally
+        {
+            _apps.EndUpdate();
+            _appsFilling = false;
+        }
     }
 
     private AppConfig Collect()
@@ -64,6 +97,7 @@ public sealed partial class MainForm
         c.KeepComposition = _keepComp.Checked;
         c.CensorMode = _censorMode.SelectedIndex switch { 1 => "silence", 2 => "sound", _ => "beep" };
         c.CensorSound = _soundPath.Text.Trim();
+        c.ExcludeApps = string.Join(", ", _excludedNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
         c.BeepHz = (double)_beepHz.Value;
         c.BeepVolume = _beepVol.Value / 100.0;
         c.PadMs = (double)_pad.Value;
@@ -74,6 +108,7 @@ public sealed partial class MainForm
         c.WhisperGpu = _wGpu.Checked;
         c.LogTranscript = _logTranscript.Checked;
         c.CensorGameAudio = _censorGame.Checked;
+        c.CensorGameScope = _censorScope.SelectedIndex == 1 ? "discord" : "all";
         foreach (var (action, _) in HotkeyActions) SetHotkey(c, action, (_hkBoxes[action].Tag as string ?? "").Trim());
         c.AutoStart = _autoStart.Checked;
         c.CloseToTray = _toTray.Checked;

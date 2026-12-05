@@ -54,6 +54,15 @@ public sealed class AppConfig
     /// <summary>Hoparlör sesini (oyun, Discord, müzik) de tanıyıp sansürle; ikinci bir tanıyıcı çalışır.</summary>
     [JsonPropertyName("censor_game_audio")] public bool CensorGameAudio { get; set; }
 
+    /// <summary>
+    /// Oyun sesinden çıkarılan uygulamalar (virgülle; ör. "Spotify"): kulaklıkta duyulur, yayına gitmez.
+    /// Boşsa oyun sesi cihazının tamamı yakalanır (eski davranış). Windows 11 gerekir.
+    /// </summary>
+    /// <summary>Hoparlör sansürünün kapsamı: "all" (bütün hoparlör sesi) ya da "discord" (yalnız Discord; Windows 11).</summary>
+    [JsonPropertyName("censor_game_scope")] public string CensorGameScope { get; set; } = "all";
+
+    [JsonPropertyName("exclude_apps")] public string ExcludeApps { get; set; } = "Spotify";
+
     public static readonly string[] WhisperModels =
         { "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3-turbo-q8", "large-v3" };
 
@@ -87,6 +96,8 @@ public sealed class AppConfig
     [JsonPropertyName("hotkey_test_beep")] public string HotkeyTestBeep { get; set; } = "";
     /// <summary>Yayın Görüntüsü penceresini gizle / göster.</summary>
     [JsonPropertyName("hotkey_toggle_window")] public string HotkeyToggleWindow { get; set; } = "";
+    /// <summary>EVREN düşüp yedek Whisper'a geçildiyse yeniden EVREN'e dön.</summary>
+    [JsonPropertyName("hotkey_return_evren")] public string HotkeyReturnEvren { get; set; } = "";
     /// <summary>Yayın Görüntüsü ekran dışına gizlenmiş mi (Başlat'ta uygulanır).</summary>
     [JsonPropertyName("video_window_hidden")] public bool VideoWindowHidden { get; set; }
     /// <summary>Program açılınca sansürü başlat.</summary>
@@ -121,6 +132,8 @@ public sealed class AppConfig
     {
         Fps = Math.Clamp(Fps, MinFps, MaxFps);
         if (string.IsNullOrWhiteSpace(AllowFile)) AllowFile = "izinli_kelimeler.txt";
+        ExcludeApps ??= ""; // elle düzenlenmiş dosyada null
+        if (CensorGameScope is not ("all" or "discord")) CensorGameScope = "all";
         DelayMs = Math.Clamp(DelayMs, 300, MaxDelayMs);
         VideoOffsetMs = Math.Clamp(VideoOffsetMs, -MaxOffsetMs, MaxOffsetMs);
         MicVolume = Math.Clamp(MicVolume, 0, 2);

@@ -23,6 +23,8 @@ public sealed partial class MainForm
 
     private void Poll()
     {
+        bool onBackup = _audio?.OnBackup == true;
+        if (_evrenBtn.Visible != onBackup) _evrenBtn.Visible = onBackup;
         List<(string, Color)>? lines = null;
         while (_logQ.TryDequeue(out var msg))
         {

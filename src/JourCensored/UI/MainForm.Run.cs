@@ -287,6 +287,7 @@ public sealed partial class MainForm
             case "start_stop" when pressed: if (_audio is null && _video is null) StartAll(quiet: true); else StopAll(); break;
             case "test_beep" when pressed: _audio?.TestBeep(); break;
             case "toggle_window" when pressed: ToggleVideoWindow(); break;
+            case "return_evren" when pressed: _audio?.ReturnToEvren(); break;
         }
     }
 
