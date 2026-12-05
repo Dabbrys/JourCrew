@@ -32,23 +32,6 @@ public static partial class TextTiming
         return result;
     }
 
-    /// <summary>Hızlı konuşmada saniyedeki harf sayısı (üst sınır); metin bundan uzun süremez sayılır.</summary>
-    public const double FastCharsPerSec = 15;
-
-    /// <summary>
-    /// Tahminin belirsizliği (sn): sesli bölüm metnin hızlı söylenişinden ne kadar uzunsa kelimeler o
-    /// kadar kayabilir (ör. mikrofona oyun/müzik sızınca bütün parça "sesli" görünür). Pay buna göre
-    /// genişletilmeli; en fazla <paramref name="max"/>.
-    /// </summary>
-    public static double Uncertainty(string text, ReadOnlySpan<float> window, int rate, double max = 0.8)
-    {
-        var words = Words(text);
-        if (words.Count == 0 || window.Length == 0) return 0;
-        var (from, to) = VoicedSpan(window, rate);
-        double needed = words.Sum(w => w.Length + 1.0) / FastCharsPerSec;
-        return Math.Clamp((to - from - needed) / 2, 0, max);
-    }
-
     /// <summary>Konuşmanın parça içindeki başı ve sonu (sn); belirgin ses yoksa bütün parça.</summary>
     public static (double From, double To) VoicedSpan(ReadOnlySpan<float> x, int rate)
     {

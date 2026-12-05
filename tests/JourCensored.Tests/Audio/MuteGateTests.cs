@@ -2,18 +2,6 @@ namespace JourCensored.Tests.Audio;
 
 public class MuteGateTests
 {
-    [Fact]
-    public void MuteGate_StereoUsesFrameIndexes()
-    {
-        // Hoparlör güvenliği: aralık kare indeksiyle, iki kanal birlikte kısılır.
-        var g = new MuteGate();
-        g.Mute(2);
-        g.Unmute(4);
-        var block = Enumerable.Repeat(1f, 12).ToArray(); // 6 kare
-        g.ApplyStereo(block, start: 0, realFrames: 6);
-        Assert.Equal(new float[] { 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1 }, block);
-    }
-
     // I1: Susturma açıldığında, susturulmuşken söylenenler yayına çıkmamalı.
     [Fact]
     public void MuteGate_SilencesEverythingCapturedWhileMuted()

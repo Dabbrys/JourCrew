@@ -833,14 +833,5 @@ float4 PS(VSOut i) : SV_Target { return float4(tex.Sample(smp, i.uv).rgb, 1); }"
         _window = null;
     }
 
-    /// <summary>Yayın sürerken: görüntü kayması ve fare imleci (yeniden başlatmadan).</summary>
-    public void ApplyLive(int offsetMs, bool showCursor)
-    {
-        _cfg.VideoOffsetMs = offsetMs; // çizim döngüsü her karede okur
-        if (_cfg.ShowCursor == showCursor) return;
-        _cfg.ShowCursor = showCursor;
-        try { if (_session is { } s) s.IsCursorCaptureEnabled = showCursor; } catch { /* sonraki Başlat'ta geçerli */ }
-    }
-
     public void Dispose() => Stop();
 }
